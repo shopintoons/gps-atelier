@@ -28,6 +28,7 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
 .hlb{animation:hlblink .55s ease-in-out 10}
 .flow{animation:flow .9s linear infinite}
 .sc{transform:scale(var(--k,6))}
+body.ro .edit-only{display:none!important}
 .scp{transform:scale(calc(var(--k,6) * var(--ps,1)))}
 .sw{width:28px;height:28px;border-radius:9999px;border:2px solid transparent}.sw.on{border-color:#fff;box-shadow:0 0 0 2px #0b1120 inset}
 ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:#334155;border-radius:9999px}
@@ -46,11 +47,12 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
       <div class="min-w-0">
         <h1 class="font-bold text-base text-white whitespace-nowrap">GPS Atelier</h1>
         <p id="app-sub" class="text-[11px] text-slate-400 truncate">Aucun plan chargé</p>
+        <span id="ro-badge" class="hidden mt-0.5 inline-block px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold uppercase tracking-wide">Lecture seule</span>
       </div>
     </div>
     <div class="flex gap-1.5 shrink-0">
-      <button id="btn-zone" title="Dessiner une zone (bâtiment ou secteur) sur le plan" class="px-2.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold">▭ Zone</button>
-      <button id="btn-add" title="Ajouter un emplacement en cliquant sur le plan" class="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">+ Ajouter</button>
+      <button id="btn-zone" title="Dessiner une zone (bâtiment ou secteur) sur le plan" class="edit-only px-2.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold">▭ Zone</button>
+      <button id="btn-add" title="Ajouter un emplacement en cliquant sur le plan" class="edit-only px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">+ Ajouter</button>
       <button id="btn-csv" title="Document du plan, sauvegarde, export, CSV" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs font-medium flex items-center gap-1.5">
         <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>Fichier</button>
     </div>
@@ -122,15 +124,15 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
       <button data-style="detail" class="py-2 rounded-lg font-semibold">Plan détaillé</button>
     </div>
     <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="fr-on" class="accent-violet-500 w-4 h-4"> Afficher les cadres des zones</label>
-    <button id="zones-reset" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Remettre les zones de départ</button>
+    <button id="zones-reset" class="edit-only w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Remettre les zones de départ</button>
     <label class="block text-slate-400">Luminosité du plan d'implantation
       <input type="range" id="pl-op" min="0.2" max="1" step="0.05" value="0.8" class="w-full accent-amber-500"></label>
     <label class="block text-slate-400">Taille des emplacements
       <input type="range" id="pt-sz" min="0.6" max="2.5" step="0.1" value="1.3" class="w-full accent-amber-500"></label>
     <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="lb-all" class="accent-amber-500 w-4 h-4"> Toujours afficher les adresses sur le plan</label>
-    <div class="border-t border-slate-800 pt-3 font-bold text-sm text-white">Passages</div>
-    <p class="text-slate-400 leading-snug">Si un chemin fait un détour, ajoutez un passage : 2 clics de part et d'autre (ex : traversée d'une ligne).</p>
-    <div class="flex gap-1.5">
+    <div class="edit-only border-t border-slate-800 pt-3 font-bold text-sm text-white">Passages</div>
+    <p class="edit-only text-slate-400 leading-snug">Si un chemin fait un détour, ajoutez un passage : 2 clics de part et d'autre (ex : traversée d'une ligne).</p>
+    <div class="edit-only flex gap-1.5">
       <button id="ps-add" class="flex-1 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white font-semibold">Ajouter un passage</button>
       <button id="ps-clear" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Effacer (<span id="ps-n">0</span>)</button>
     </div>
@@ -143,9 +145,9 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
       <div class="flex items-center gap-1.5" id="ov-cols"></div></div>
     <label class="block text-slate-400">Transparence
       <input type="range" id="ov-op" min="0.1" max="1" step="0.05" value="0.55" class="w-full accent-fuchsia-500"></label>
-    <button id="ov-cal" class="w-full py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-semibold">Caler en 2 points</button>
-    <p class="text-slate-400 leading-snug">Cliquez un point du plan rose (ex : un coin de mur), puis le même endroit sur le plan d'implantation. Recommencez pour un 2e point, le plus loin possible du 1er.</p>
-    <div class="grid grid-cols-4 gap-1.5">
+    <button id="ov-cal" class="edit-only w-full py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-semibold">Caler en 2 points</button>
+    <p class="edit-only text-slate-400 leading-snug">Cliquez un point du plan rose (ex : un coin de mur), puis le même endroit sur le plan d'implantation. Recommencez pour un 2e point, le plus loin possible du 1er.</p>
+    <div class="edit-only grid grid-cols-4 gap-1.5">
       <button data-ov="up" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700">↑</button>
       <button data-ov="down" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700">↓</button>
       <button data-ov="left" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700">←</button>
@@ -157,7 +159,7 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
       <button data-ov="fx" class="ovb col-span-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700">Miroir ↔</button>
       <button data-ov="fy" class="ovb col-span-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700">Miroir ↕</button>
     </div>
-    <div class="flex gap-1.5">
+    <div class="edit-only flex gap-1.5">
       <button id="ov-reset" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Position de départ</button>
       <button id="ov-copy" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Copier le calage</button>
     </div>
@@ -173,13 +175,13 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
       </div>
       <button id="zc-close" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0">✕</button>
     </div>
-    <button id="zc-add" class="mt-3 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">+ Ajouter un emplacement dans cette zone</button>
-    <div class="mt-3 text-[11px] text-slate-400">Couleur du cadre</div>
-    <div id="zc-cols" class="mt-1.5 flex flex-wrap gap-1.5"></div>
+    <button id="zc-add" class="edit-only mt-3 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">+ Ajouter un emplacement dans cette zone</button>
+    <div class="edit-only mt-3 text-[11px] text-slate-400">Couleur du cadre</div>
+    <div id="zc-cols" class="edit-only mt-1.5 flex flex-wrap gap-1.5"></div>
     <div class="mt-3 grid grid-cols-3 gap-1.5 text-xs">
       <button id="zc-list" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Voir la liste</button>
-      <button id="zc-edit" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Modifier</button>
-      <button id="zc-shape" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Redessiner</button>
+      <button id="zc-edit" class="edit-only py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Modifier</button>
+      <button id="zc-shape" class="edit-only py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Redessiner</button>
     </div>
   </div>
 
@@ -205,7 +207,7 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
         </div>
         <h3 id="n-title" class="text-sm sm:text-base font-bold text-white mt-1 truncate"></h3>
       </div>
-      <button id="n-edit" title="Modifier cet emplacement" class="px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 shrink-0">Modifier</button>
+      <button id="n-edit" title="Modifier cet emplacement" class="edit-only px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 shrink-0">Modifier</button>
       <button id="n-close" title="Fermer l'itinéraire" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
     </div>
     <div class="mt-3 p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 flex items-center gap-2.5">
@@ -262,18 +264,20 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
       <p class="text-xs text-slate-400">Le plan n'est pas dans l'appli : il vient d'un document <code class="text-violet-300">.gpsatelier</code> que vous importez. Il reste uniquement sur ce PC.</p>
       <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-sm cursor-pointer">Importer un document (plan ou modifications)
         <input type="file" id="doc-file" accept=".gpsatelier,.json" class="hidden"></label>
-      <div class="flex flex-wrap gap-4 text-xs text-slate-300">
+      <div id="doc-modes" class="flex flex-wrap gap-4 text-xs text-slate-300">
         <label class="flex items-center gap-1.5"><input type="radio" name="doc-mode" value="merge" checked class="accent-violet-500"> Ajouter à mes données (recommandé)</label>
         <label class="flex items-center gap-1.5"><input type="radio" name="doc-mode" value="replace" class="accent-violet-500"> Remplacer mes données</label>
       </div>
-      <div class="grid sm:grid-cols-2 gap-2">
+      <div id="doc-exports" class="grid sm:grid-cols-2 gap-2">
+        <button id="doc-exp-ro" class="sm:col-span-2 px-3 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold">Exporter en lecture seule<br><span class="font-normal text-emerald-100">(pour les collègues : ils consultent le plan mais ne peuvent rien modifier)</span></button>
         <button id="doc-exp-mod" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700">Exporter mes modifications<br><span class="font-normal text-slate-400">(petit fichier, sans le plan)</span></button>
         <button id="doc-exp-full" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700">Exporter le plan complet<br><span class="font-normal text-slate-400">(plan + mes modifications)</span></button>
       </div>
       <button id="doc-del" class="w-full px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-200 text-xs border border-rose-800/60">Retirer le plan de ce PC</button>
+      <p id="doc-ro-note" class="hidden text-xs text-emerald-300">Ce document est en <b>lecture seule</b> : vous pouvez chercher et suivre les chemins, mais pas modifier le plan.</p>
       <p id="doc-fb" class="text-xs text-emerald-400"></p>
     </div>
-    <div class="mt-5 space-y-4 text-sm text-slate-300">
+    <div class="edit-only mt-5 space-y-4 text-sm text-slate-300">
       <div class="font-bold text-white">Emplacements en CSV</div>
       <p>Format : <code class="text-amber-400">adresse;secteur;batiment;designation;x;y;couleur</code><br><span class="text-xs text-slate-400">L'ancien format <code>adresse;zone;designation;x;y</code> marche aussi. Couleur au format #RRGGBB (facultatif).</span></p>
       <p class="text-xs text-slate-400">X et Y sont les coordonnées du plan affichées en haut à droite quand vous passez la souris sur le plan (sur ordinateur). Le plus simple : utilisez le bouton « + Point » pour cliquer les emplacements, puis copiez le CSV.</p>
@@ -359,6 +363,8 @@ body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hi
 function startApp(PKG) {
 // ===================== 1. DONNÉES =====================
 const W = PKG.W, H = PKG.H;
+const RO = !!PKG.readonly;   // mode lecture : on consulte, on ne modifie rien
+if (RO) { document.body.classList.add("ro"); document.getElementById("ro-badge").classList.remove("hidden"); }
 document.getElementById("app-sub").textContent = PKG.title || "Plan chargé";
 { const sv=document.getElementById("svg"); sv.setAttribute("viewBox",`0 0 ${W} ${H}`);
   const pi=document.getElementById("plan-img"); pi.setAttribute("width",W); pi.setAttribute("height",H);
@@ -390,7 +396,7 @@ const ZONES_KEY="gps-atelier-zones-v1";
 const DEFAULT_ZONES = PKG.zones;
 let zonesList=null; try { const v=JSON.parse(localStorage.getItem(ZONES_KEY)||"null"); if (Array.isArray(v)) zonesList=v; } catch(e) {}
 let pointsFromStorage=false; try { pointsFromStorage=!!localStorage.getItem(LS_KEY); } catch(e) {}
-const saveZones=()=>{ try { localStorage.setItem(ZONES_KEY,JSON.stringify(zonesList)); } catch(e) {} };
+const saveZones=()=>{ if (RO) return; try { localStorage.setItem(ZONES_KEY,JSON.stringify(zonesList)); } catch(e) {} };
 function inPoly(x,y,pts) { let c=false; for (let i=0,j=pts.length-1;i<pts.length;j=i++) { const a=pts[i],b=pts[j];
   if (((a.y>y)!==(b.y>y)) && (x < (b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)) c=!c; } return c; }
 const polyArea=pts=>Math.abs(pts.reduce((s,a,i)=>{ const b=pts[(i+1)%pts.length]; return s+a.x*b.y-b.x*a.y; },0))/2;
@@ -422,7 +428,7 @@ function findT(id) { if (id==null) return undefined; if (id>0) return points.fin
 function zoneCentroid(pts) { let a=0,cx=0,cy=0; for (let i=0;i<pts.length;i++) { const p=pts[i],q=pts[(i+1)%pts.length],f=p.x*q.y-q.x*p.y; a+=f; cx+=(p.x+q.x)*f; cy+=(p.y+q.y)*f; }
   if (Math.abs(a)<1) { return {x:pts.reduce((s,p)=>s+p.x,0)/pts.length, y:pts.reduce((s,p)=>s+p.y,0)/pts.length}; } return {x:cx/(3*a), y:cy/(3*a)}; }
 function zoneAt(x,y,type) { const c=zonesList.filter(z=>(!type||z.type===type)&&inPoly(x,y,z.pts)); c.sort((a,b)=>polyArea(a.pts)-polyArea(b.pts)); return c[0]||null; }
-const savePoints = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(points)); } catch(e) {} };
+const savePoints = () => { if (RO) return; try { localStorage.setItem(LS_KEY, JSON.stringify(points)); } catch(e) {} };
 
 // ===================== 2. GRILLE + ITINÉRAIRE (A*) =====================
 const GW = GRID.w, GH = GRID.h, CELL = GRID.cell;
@@ -692,6 +698,7 @@ function setUser(x,y,label) {
   setMode(null); route=[]; renderAll(); if (selectedId) fitRoute();
 }
 function setMode(m) {
+  if (RO && m && m!=="user") m=null;
   mode=m; vp.classList.toggle("pick",!!m); $("pick-banner").classList.toggle("hidden",!m);
   $("pick-banner").classList.toggle("bg-emerald-600",m==="user"||!m); $("pick-banner").classList.toggle("bg-amber-600",m==="add"||m==="move"); $("pick-banner").classList.toggle("bg-fuchsia-600",m==="cal"); $("pick-banner").classList.toggle("bg-cyan-700",m==="pass");
   if (m!=="cal") { cal=[]; const l=document.getElementById("cal-l"); if (l) l.innerHTML=""; }
@@ -762,6 +769,7 @@ function renderSwatches() {
     + `<label class="sw flex items-center justify-center bg-slate-800 cursor-pointer text-slate-300 text-sm" title="Autre couleur">+<input type="color" id="add-col" value="${pickColor}" class="sr-only"></label>`;
 }
 function openEditor(p) {
+  if (RO) return;
   editingId=p.id??null; delArm=false;
   $("add-title").textContent = editingId ? "Modifier l'emplacement" : "Nouvel emplacement";
   $("add-xy").textContent=`Position : X=${Math.round(p.x)}, Y=${Math.round(p.y)}`;
@@ -901,6 +909,7 @@ function renderZSw() { const cols=[...new Set([...PALETTE,zPick])];
   $("zm-sw").innerHTML=cols.map(c=>`<button type="button" data-c="${c}" class="sw ${c===zPick?"on":""}" style="background:${c}"></button>`).join("")
    + `<label class="sw flex items-center justify-center bg-slate-800 cursor-pointer text-slate-300 text-sm">+<input type="color" id="zm-col" value="${zPick}" class="sr-only"></label>`; }
 function openZoneModal(z, pts) {
+  if (RO) return;
   editingZoneId=z?z.id:null; draftPts=pts||null; zDelArm=false;
   $("zm-title").textContent=z?"Modifier la zone":"Nouvelle zone";
   $("zm-name").value=z?z.name:""; document.querySelector(`[name=zm-type][value=${z?z.type:"bat"}]`).checked=true;
@@ -1134,7 +1143,8 @@ async function importDoc(file) {
   if (!file) return;
   let d; try { d = JSON.parse(await file.text()); } catch (e) { docFb("Fichier illisible : ce n'est pas un document GPS Atelier.", true); return; }
   if (!d || d.app !== "gps-atelier") { docFb("Ce fichier n'est pas un document GPS Atelier.", true); return; }
-  const mode = (document.querySelector("[name=doc-mode]:checked") || {}).value || "merge";
+  let mode = (document.querySelector("[name=doc-mode]:checked") || {}).value || "merge";
+  if (d.base && d.base.readonly) mode = "replace";
   try {
     if (d.base) {
       if (!validBase(d.base, true)) { docFb("Document du plan incomplet ou abîmé.", true); return; }
@@ -1143,6 +1153,7 @@ async function importDoc(file) {
     } else {
       let has = null; try { has = await idb.get("base"); } catch (e) {}
       if (!has && !EMBEDDED_PKG) { docFb("Ce fichier contient seulement des modifications. Importez d'abord le document du plan.", true); return; }
+      if ((has || EMBEDDED_PKG).readonly) { docFb("Plan en lecture seule : impossible d'ajouter des modifications. Demandez un nouveau document du plan.", true); return; }
     }
     if (d.data) applyData(d.data, mode);
     docFb(d.base ? "Plan importé ! Ouverture…" : "Modifications ajoutées ! Rechargement…");
@@ -1151,15 +1162,18 @@ async function importDoc(file) {
 }
 async function currentBase() { let b = null; try { b = await idb.get("base"); } catch (e) {} return b || EMBEDDED_PKG; }
 function currentData() { return window.__gpsState ? window.__gpsState() : {points: lsGet(LSK.points) || [], zones: lsGet(LSK.zones) || [], passages: lsGet(LSK.passages) || [], ov: lsGet(LSK.ov)}; }
-async function exportDoc(withPlan) {
+async function exportDoc(withPlan, readonly) {
   const base = await currentBase();
   if (!base) { docFb("Aucun plan chargé sur ce PC.", true); return; }
-  const out = {app: "gps-atelier", v: 1, kind: withPlan ? "plan" : "modifs", created: new Date().toISOString(), data: currentData()};
+  if (base.readonly) { docFb("Document en lecture seule : export impossible.", true); return; }
+  const out = {app: "gps-atelier", v: 1, kind: readonly ? "lecture" : withPlan ? "plan" : "modifs", created: new Date().toISOString(), data: currentData()};
   if (withPlan) { docFb("Préparation du fichier…");
     const img = {}; for (const k of Object.keys(base.img || {})) img[k] = await asDataURL(base.img[k]);
-    out.base = {...base, img}; }
-  try { await download(`GPS-Atelier-${withPlan ? "plan-complet" : "modifications"}-${today()}.gpsatelier`, JSON.stringify(out)); }
+    out.base = {...base, img}; if (readonly) out.base.readonly = true; else delete out.base.readonly; }
+  const label = readonly ? "lecture-seule" : withPlan ? "plan-complet" : "modifications";
+  try { await download(`GPS-Atelier-${label}-${today()}.gpsatelier`, JSON.stringify(out)); }
   catch (e) { docFb("Téléchargement annulé ou impossible.", true); return; }
+  if (readonly) { docFb("Fichier « lecture seule » téléchargé : donnez-le à vos collègues, ils pourront consulter sans rien modifier."); return; }
   docFb(withPlan ? "Fichier « plan complet » téléchargé : gardez-le pour vous ou donnez-le à un collègue." : "Fichier « modifications » téléchargé : envoyez-le à un collègue, il l'importera chez lui.");
 }
 let delArmDoc = false;
@@ -1177,6 +1191,7 @@ $b("doc-file").addEventListener("change", e => { importDoc(e.target.files[0]); e
 $b("empty-file").addEventListener("change", e => { importDoc(e.target.files[0]); e.target.value = ""; });
 $b("doc-exp-full").addEventListener("click", () => exportDoc(true));
 $b("doc-exp-mod").addEventListener("click", () => exportDoc(false));
+$b("doc-exp-ro").addEventListener("click", () => exportDoc(true, true));
 $b("doc-del").addEventListener("click", deletePlan);
 { const m = document.querySelector("main");
   m.addEventListener("dragover", e => { e.preventDefault(); });
@@ -1186,13 +1201,14 @@ $b("doc-del").addEventListener("click", deletePlan);
   const base = await currentBase();
   if (base && validBase(base, false)) {
     $b("empty").remove();
+    if (base.readonly) { ["doc-modes", "doc-exports"].forEach(id => $b(id).classList.add("hidden")); $b("doc-ro-note").classList.remove("hidden"); }
     try { startApp(base); }
     catch (e) { console.error(e); docFb("Erreur au chargement du plan.", true); }
   } else {
     $b("empty").classList.remove("hidden");
     const l = $b("loading"); if (l) l.remove();
     $b("count").textContent = "Aucun plan chargé";
-    ["doc-exp-full", "doc-exp-mod", "doc-del"].forEach(id => { $b(id).disabled = true; $b(id).classList.add("opacity-40"); });
+    ["doc-exp-full", "doc-exp-mod", "doc-exp-ro", "doc-del"].forEach(id => { $b(id).disabled = true; $b(id).classList.add("opacity-40"); });
   }
 })();
 

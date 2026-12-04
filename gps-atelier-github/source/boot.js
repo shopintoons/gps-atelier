@@ -65,7 +65,8 @@ async function importDoc(file) {
   if (!file) return;
   let d; try { d = JSON.parse(await file.text()); } catch (e) { docFb("Fichier illisible : ce n'est pas un document GPS Atelier.", true); return; }
   if (!d || d.app !== "gps-atelier") { docFb("Ce fichier n'est pas un document GPS Atelier.", true); return; }
-  const mode = (document.querySelector("[name=doc-mode]:checked") || {}).value || "merge";
+  let mode = (document.querySelector("[name=doc-mode]:checked") || {}).value || "merge";
+  if (d.base && d.base.readonly) mode = "replace";
   try {
     if (d.base) {
       if (!validBase(d.base, true)) { docFb("Document du plan incomplet ou abîmé.", true); return; }
@@ -74,6 +75,7 @@ async function importDoc(file) {
     } else {
       let has = null; try { has = await idb.get("base"); } catch (e) {}
       if (!has && !EMBEDDED_PKG) { docFb("Ce fichier contient seulement des modifications. Importez d'abord le document du plan.", true); return; }
+      if ((has || EMBEDDED_PKG).readonly) { docFb("Plan en lecture seule : impossible d'ajouter des modifications. Demandez un nouveau document du plan.", true); return; }
     }
     if (d.data) applyData(d.data, mode);
     docFb(d.base ? "Plan importé ! Ouverture…" : "Modifications ajoutées ! Rechargement…");
@@ -82,15 +84,18 @@ async function importDoc(file) {
 }
 async function currentBase() { let b = null; try { b = await idb.get("base"); } catch (e) {} return b || EMBEDDED_PKG; }
 function currentData() { return window.__gpsState ? window.__gpsState() : {points: lsGet(LSK.points) || [], zones: lsGet(LSK.zones) || [], passages: lsGet(LSK.passages) || [], ov: lsGet(LSK.ov)}; }
-async function exportDoc(withPlan) {
+async function exportDoc(withPlan, readonly) {
   const base = await currentBase();
   if (!base) { docFb("Aucun plan chargé sur ce PC.", true); return; }
-  const out = {app: "gps-atelier", v: 1, kind: withPlan ? "plan" : "modifs", created: new Date().toISOString(), data: currentData()};
+  if (base.readonly) { docFb("Document en lecture seule : export impossible.", true); return; }
+  const out = {app: "gps-atelier", v: 1, kind: readonly ? "lecture" : withPlan ? "plan" : "modifs", created: new Date().toISOString(), data: currentData()};
   if (withPlan) { docFb("Préparation du fichier…");
     const img = {}; for (const k of Object.keys(base.img || {})) img[k] = await asDataURL(base.img[k]);
-    out.base = {...base, img}; }
-  try { await download(`GPS-Atelier-${withPlan ? "plan-complet" : "modifications"}-${today()}.gpsatelier`, JSON.stringify(out)); }
+    out.base = {...base, img}; if (readonly) out.base.readonly = true; else delete out.base.readonly; }
+  const label = readonly ? "lecture-seule" : withPlan ? "plan-complet" : "modifications";
+  try { await download(`GPS-Atelier-${label}-${today()}.gpsatelier`, JSON.stringify(out)); }
   catch (e) { docFb("Téléchargement annulé ou impossible.", true); return; }
+  if (readonly) { docFb("Fichier « lecture seule » téléchargé : donnez-le à vos collègues, ils pourront consulter sans rien modifier."); return; }
   docFb(withPlan ? "Fichier « plan complet » téléchargé : gardez-le pour vous ou donnez-le à un collègue." : "Fichier « modifications » téléchargé : envoyez-le à un collègue, il l'importera chez lui.");
 }
 let delArmDoc = false;
@@ -108,6 +113,7 @@ $b("doc-file").addEventListener("change", e => { importDoc(e.target.files[0]); e
 $b("empty-file").addEventListener("change", e => { importDoc(e.target.files[0]); e.target.value = ""; });
 $b("doc-exp-full").addEventListener("click", () => exportDoc(true));
 $b("doc-exp-mod").addEventListener("click", () => exportDoc(false));
+$b("doc-exp-ro").addEventListener("click", () => exportDoc(true, true));
 $b("doc-del").addEventListener("click", deletePlan);
 { const m = document.querySelector("main");
   m.addEventListener("dragover", e => { e.preventDefault(); });
@@ -117,12 +123,13 @@ $b("doc-del").addEventListener("click", deletePlan);
   const base = await currentBase();
   if (base && validBase(base, false)) {
     $b("empty").remove();
+    if (base.readonly) { ["doc-modes", "doc-exports"].forEach(id => $b(id).classList.add("hidden")); $b("doc-ro-note").classList.remove("hidden"); }
     try { startApp(base); }
     catch (e) { console.error(e); docFb("Erreur au chargement du plan.", true); }
   } else {
     $b("empty").classList.remove("hidden");
     const l = $b("loading"); if (l) l.remove();
     $b("count").textContent = "Aucun plan chargé";
-    ["doc-exp-full", "doc-exp-mod", "doc-del"].forEach(id => { $b(id).disabled = true; $b(id).classList.add("opacity-40"); });
+    ["doc-exp-full", "doc-exp-mod", "doc-exp-ro", "doc-del"].forEach(id => { $b(id).disabled = true; $b(id).classList.add("opacity-40"); });
   }
 })();

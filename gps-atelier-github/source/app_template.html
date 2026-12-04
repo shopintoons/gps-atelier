@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPS Atelier — Plan usine</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: outil d'atelier, clair et direct
+   IDEA: un GPS posé sur le vrai plan AutoCAD de l'usine
+   PICTURE: le plan lui-même, avec le trajet fléché par les allées
+   COLOUR and TYPE: fond nuit CAO, cyan trajet, ambre cible, vert "vous"; Inter + JetBrains Mono
+   LAYOUT: panneau de recherche à gauche, plan plein écran à droite */
+:root{color-scheme:dark}
+body{font-family:'Inter',sans-serif;background:#0b1120;color:#f8fafc;overflow:hidden;user-select:none;margin:0}
+.mono{font-family:'JetBrains Mono',monospace}
+.cad-grid{background-color:#090e1a;background-image:linear-gradient(to right,rgba(51,65,85,.25) 1px,transparent 1px),linear-gradient(to bottom,rgba(51,65,85,.25) 1px,transparent 1px);background-size:100px 100px}
+@keyframes pulse-ring{0%{transform:scale(.8);opacity:.95}70%{transform:scale(2.9);opacity:0}100%{transform:scale(2.9);opacity:0}}
+@keyframes user-pulse{0%{transform:scale(.9);opacity:.9}70%{transform:scale(2.4);opacity:0}100%{transform:scale(2.4);opacity:0}}
+@keyframes beacon{0%,100%{fill:#f59e0b}50%{fill:#fef08a}}
+@keyframes flow{to{stroke-dashoffset:-36}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse-ring 1.6s cubic-bezier(.215,.61,.355,1) infinite}
+.pulse2{transform-box:fill-box;transform-origin:center;animation:pulse-ring 1.6s cubic-bezier(.215,.61,.355,1) .5s infinite}
+.upulse{transform-box:fill-box;transform-origin:center;animation:user-pulse 1.8s cubic-bezier(.215,.61,.355,1) infinite}
+.beacon{animation:beacon .85s ease-in-out infinite}
+@keyframes hlblink{0%,100%{opacity:1}50%{opacity:.12}}
+.hlb{animation:hlblink .55s ease-in-out 10}
+.flow{animation:flow .9s linear infinite}
+.sc{transform:scale(var(--k,6))}
+.scp{transform:scale(calc(var(--k,6) * var(--ps,1)))}
+.sw{width:28px;height:28px;border-radius:9999px;border:2px solid transparent}.sw.on{border-color:#fff;box-shadow:0 0 0 2px #0b1120 inset}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:#334155;border-radius:9999px}
+#vp{cursor:grab;touch-action:none}#vp:active{cursor:grabbing}#vp.pick{cursor:crosshair!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="h-screen w-screen flex flex-col md:flex-row overflow-hidden">
+
+<aside class="w-full md:w-[400px] bg-slate-900/95 border-b md:border-b-0 md:border-r border-slate-800 flex flex-col z-20 shadow-2xl shrink-0 max-h-[48vh] md:max-h-screen">
+  <div class="p-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900 gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498l4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 00-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0z"/></svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="font-bold text-base text-white whitespace-nowrap">GPS Atelier</h1>
+        <p id="app-sub" class="text-[11px] text-slate-400 truncate">Aucun plan chargé</p>
+      </div>
+    </div>
+    <div class="flex gap-1.5 shrink-0">
+      <button id="btn-zone" title="Dessiner une zone (bâtiment ou secteur) sur le plan" class="px-2.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold">▭ Zone</button>
+      <button id="btn-add" title="Ajouter un emplacement en cliquant sur le plan" class="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">+ Ajouter</button>
+      <button id="btn-csv" title="Document du plan, sauvegarde, export, CSV" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs font-medium flex items-center gap-1.5">
+        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>Fichier</button>
+    </div>
+  </div>
+
+  <div class="p-3 bg-emerald-950/25 border-b border-emerald-800/40 space-y-2">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>Point de départ (où je suis)</span>
+      <span id="user-label" class="text-[11px] mono text-emerald-300/80 truncate">—</span>
+    </div>
+    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+      <button data-travel="pieton" class="py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5 bg-slate-800 text-slate-300">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="13" cy="4" r="2"/><path d="M10.5 8.5 8 20h2.2l1.6-7 2.2 2.2V20h2v-6.3l-2.3-2.3.7-3.2A6 6 0 0 0 19 11v-2a4 4 0 0 1-3.4-1.9l-1-1.6A2 2 0 0 0 12.9 5L8 7v4.5h2V8.5z"/></svg>Piéton</button>
+      <button data-travel="engin" class="py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5 bg-slate-800 text-slate-300">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M3 4h2v9h3V7h5l3 6h1V3h2v12h3v2h-3a3 3 0 0 1-6 0H9a3 3 0 0 1-6 0V4zm3 14a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM10 9v4h4.6l-2-4H10z"/></svg>Engin</button>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-2">
+      <button id="btn-loc" class="flex-1 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-md">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"/></svg>
+        <span id="btn-loc-text">Indiquer où je suis</span></button>
+      <select id="landmark" class="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:border-emerald-500 outline-none"></select>
+    </div>
+  </div>
+
+  <div class="p-3 bg-slate-900/90 border-b border-slate-800">
+    <div class="relative">
+      <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg></div>
+      <input type="text" id="search" placeholder="Destination : emplacement, zone, bâtiment… (ex : B20, A01-02)" autocomplete="off" class="w-full pl-9 pr-9 py-2.5 bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl text-[16px] sm:text-sm text-white placeholder-slate-500 outline-none">
+      <button id="clear" class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+    </div>
+    <div class="flex gap-2 mt-2.5">
+      <select id="bat-filter" class="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-200 outline-none focus:border-amber-500"></select>
+    </div>
+    <div id="chips" class="flex items-center gap-1.5 mt-2.5 overflow-x-auto pb-1"></div>
+  </div>
+
+  <div class="px-3.5 py-1.5 bg-slate-950/70 border-b border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400">
+    <span id="count">—</span><span>Zoomez pour voir les points</span>
+  </div>
+  <div id="list" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
+</aside>
+
+<main class="flex-1 relative cad-grid overflow-hidden flex flex-col">
+  <div id="pick-banner" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-30 bg-emerald-600 text-white px-4 py-2.5 rounded-full shadow-2xl border border-emerald-400 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+    <span id="pick-text">Cliquez sur le plan à l'endroit où vous êtes</span>
+    <button id="pick-undo" class="hidden px-2 py-0.5 rounded-full bg-black/25 hover:bg-black/40 text-xs">↶ Retour</button>
+    <button id="pick-done" class="hidden px-2.5 py-0.5 rounded-full bg-white text-violet-700 hover:bg-violet-100 text-xs font-bold">Terminer</button>
+    <button id="pick-cancel" class="ml-2 px-2 py-0.5 rounded-full bg-black/25 hover:bg-black/40 text-xs">Annuler</button>
+  </div>
+
+  <div class="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="bg-slate-900/90 backdrop-blur-md border border-slate-800 px-3 py-1.5 rounded-xl shadow-lg flex items-center gap-3.5 text-xs pointer-events-auto">
+      <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span class="text-slate-200 font-medium">Vous</span></div>
+      <div class="flex items-center gap-1.5"><span class="w-3.5 h-1 bg-cyan-400 rounded-full"></span><span class="text-cyan-300 font-medium">Itinéraire</span></div>
+      <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span><span class="text-amber-300 font-medium">Cible</span></div>
+      <div class="hidden sm:flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span><span class="text-slate-400">Point conso</span></div>
+    </div>
+    <div class="hidden lg:flex bg-slate-900/90 backdrop-blur-md border border-slate-800 px-3 py-1.5 rounded-xl shadow-lg items-center gap-3 text-xs mono text-slate-400 pointer-events-auto">
+      <span>X: <strong id="cx" class="text-slate-200">0000</strong></span><span>Y: <strong id="cy" class="text-slate-200">0000</strong></span>
+      <span class="text-slate-700">|</span><span>Zoom: <strong id="zl" class="text-amber-400">100%</strong></span>
+    </div>
+    <button id="ov-btn" class="pointer-events-auto bg-slate-900/90 backdrop-blur-md border border-fuchsia-500/50 px-3 py-1.5 rounded-xl shadow-lg text-xs font-semibold text-fuchsia-300 hover:bg-slate-800">Affichage ▾</button>
+  </div>
+
+  <div id="ov-panel" class="hidden absolute top-14 right-3 z-30 w-[300px] max-w-[calc(100%-24px)] bg-slate-900/95 backdrop-blur-md border border-fuchsia-500/40 rounded-2xl p-4 shadow-2xl text-xs space-y-3">
+    <div class="font-bold text-sm text-white">Lisibilité</div>
+    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+      <button data-style="sobre" class="py-2 rounded-lg font-semibold">Plan sobre</button>
+      <button data-style="detail" class="py-2 rounded-lg font-semibold">Plan détaillé</button>
+    </div>
+    <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="fr-on" class="accent-violet-500 w-4 h-4"> Afficher les cadres des zones</label>
+    <button id="zones-reset" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Remettre les zones de départ</button>
+    <label class="block text-slate-400">Luminosité du plan d'implantation
+      <input type="range" id="pl-op" min="0.2" max="1" step="0.05" value="0.8" class="w-full accent-amber-500"></label>
+    <label class="block text-slate-400">Taille des emplacements
+      <input type="range" id="pt-sz" min="0.6" max="2.5" step="0.1" value="1.3" class="w-full accent-amber-500"></label>
+    <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="lb-all" class="accent-amber-500 w-4 h-4"> Toujours afficher les adresses sur le plan</label>
+    <div class="border-t border-slate-800 pt-3 font-bold text-sm text-white">Passages</div>
+    <p class="text-slate-400 leading-snug">Si un chemin fait un détour, ajoutez un passage : 2 clics de part et d'autre (ex : traversée d'une ligne).</p>
+    <div class="flex gap-1.5">
+      <button id="ps-add" class="flex-1 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white font-semibold">Ajouter un passage</button>
+      <button id="ps-clear" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Effacer (<span id="ps-n">0</span>)</button>
+    </div>
+    <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="ps-show" checked class="accent-cyan-500 w-4 h-4"> Montrer les passages sur le plan</label>
+    <div class="border-t border-slate-800 pt-3 flex items-center justify-between">
+      <span class="font-bold text-sm text-white">Plan structure bâtiment</span>
+      <label class="flex items-center gap-1.5 text-slate-300"><input type="checkbox" id="ov-on" checked class="accent-fuchsia-500 w-4 h-4"> Afficher</label>
+    </div>
+    <div class="flex items-center justify-between text-slate-400">Couleur du calque
+      <div class="flex items-center gap-1.5" id="ov-cols"></div></div>
+    <label class="block text-slate-400">Transparence
+      <input type="range" id="ov-op" min="0.1" max="1" step="0.05" value="0.55" class="w-full accent-fuchsia-500"></label>
+    <button id="ov-cal" class="w-full py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-semibold">Caler en 2 points</button>
+    <p class="text-slate-400 leading-snug">Cliquez un point du plan rose (ex : un coin de mur), puis le même endroit sur le plan d'implantation. Recommencez pour un 2e point, le plus loin possible du 1er.</p>
+    <div class="grid grid-cols-4 gap-1.5">
+      <button data-ov="up" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700">↑</button>
+      <button data-ov="down" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700">↓</button>
+      <button data-ov="left" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700">←</button>
+      <button data-ov="right" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700">→</button>
+      <button data-ov="big" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700" title="Agrandir">＋</button>
+      <button data-ov="small" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700" title="Réduire">－</button>
+      <button data-ov="rl" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700" title="Tourner">⟲</button>
+      <button data-ov="rr" class="ovb py-2 rounded-lg bg-slate-800 hover:bg-slate-700" title="Tourner">⟳</button>
+      <button data-ov="fx" class="ovb col-span-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700">Miroir ↔</button>
+      <button data-ov="fy" class="ovb col-span-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700">Miroir ↕</button>
+    </div>
+    <div class="flex gap-1.5">
+      <button id="ov-reset" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Position de départ</button>
+      <button id="ov-copy" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Copier le calage</button>
+    </div>
+    <p id="ov-fb" class="text-fuchsia-300 hidden"></p>
+  </div>
+
+  <div id="zone-card" class="hidden absolute top-16 left-3 z-20 w-[300px] max-w-[calc(100%-24px)] bg-slate-900/95 backdrop-blur-md border-2 rounded-2xl p-4 shadow-2xl">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <div id="zc-type" class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Bâtiment</div>
+        <h3 id="zc-name" class="text-xl font-bold text-white truncate">B20</h3>
+        <p id="zc-count" class="text-xs text-slate-400 mt-0.5"></p>
+      </div>
+      <button id="zc-close" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0">✕</button>
+    </div>
+    <button id="zc-add" class="mt-3 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">+ Ajouter un emplacement dans cette zone</button>
+    <div class="mt-3 text-[11px] text-slate-400">Couleur du cadre</div>
+    <div id="zc-cols" class="mt-1.5 flex flex-wrap gap-1.5"></div>
+    <div class="mt-3 grid grid-cols-3 gap-1.5 text-xs">
+      <button id="zc-list" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Voir la liste</button>
+      <button id="zc-edit" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Modifier</button>
+      <button id="zc-shape" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Redessiner</button>
+    </div>
+  </div>
+
+  <div id="empty" class="hidden absolute inset-0 z-40 flex items-center justify-center p-6">
+    <div class="max-w-md w-full text-center bg-slate-900/95 border-2 border-dashed border-violet-500/60 rounded-3xl p-8 shadow-2xl">
+      <div class="mx-auto w-14 h-14 rounded-2xl bg-violet-500/15 border border-violet-500/40 flex items-center justify-center text-violet-300 text-2xl">▦</div>
+      <h2 class="mt-4 text-xl font-bold text-white">Aucun plan chargé</h2>
+      <p class="mt-2 text-sm text-slate-400">Importez le document du plan (<span class="text-violet-300">.gpsatelier</span>) qu'on vous a donné. Le plan restera uniquement sur cet ordinateur.</p>
+      <label class="mt-5 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold cursor-pointer">Importer le document du plan
+        <input type="file" id="empty-file" accept=".gpsatelier,.json" class="hidden"></label>
+      <p class="mt-3 text-xs text-slate-500">…ou glissez le fichier ici</p>
+    </div>
+  </div>
+
+  <div id="loading" class="absolute inset-0 z-10 flex items-center justify-center text-sm text-slate-400 pointer-events-none">Chargement du plan…</div>
+
+  <div id="nav" class="hidden absolute bottom-4 left-3 right-16 md:right-auto md:w-[420px] z-20 bg-slate-900/95 backdrop-blur-md border border-cyan-500/50 rounded-2xl p-4 shadow-2xl">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="n-badge" class="px-2 py-0.5 rounded-md text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 mono"></span>
+          <span id="n-zone" class="text-xs text-slate-400 font-medium"></span>
+        </div>
+        <h3 id="n-title" class="text-sm sm:text-base font-bold text-white mt-1 truncate"></h3>
+      </div>
+      <button id="n-edit" title="Modifier cet emplacement" class="px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 shrink-0">Modifier</button>
+      <button id="n-close" title="Fermer l'itinéraire" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+    </div>
+    <div class="mt-3 p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-300 flex items-center justify-center shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg></div>
+      <div>
+        <div id="n-mode" class="text-[11px] text-cyan-300/80 uppercase tracking-wider font-semibold">Trajet par les allées</div>
+        <div class="text-sm font-bold text-white flex items-center gap-2"><span id="n-dist"></span><span class="text-slate-500">•</span><span id="n-time" class="text-cyan-300"></span></div>
+      </div>
+    </div>
+    <div class="mt-3 flex items-center gap-2 text-xs">
+      <button id="n-fit" class="flex-1 py-2 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">Voir tout le trajet</button>
+      <button id="n-zoom" class="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">Zoomer sur la cible</button>
+    </div>
+  </div>
+
+  <div class="absolute bottom-4 right-3 z-20 flex flex-col gap-2">
+    <button data-z="1.3" title="Zoomer" class="zb w-11 h-11 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-white shadow-lg flex items-center justify-center text-xl">+</button>
+    <button data-z="0.75" title="Dézoomer" class="zb w-11 h-11 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-white shadow-lg flex items-center justify-center text-xl">−</button>
+    <button id="reset" title="Vue globale de l'usine" class="w-11 h-11 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-amber-400 shadow-lg flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"/></svg></button>
+  </div>
+
+  <div id="vp" class="w-full h-full">
+    <svg id="svg" viewBox="0 0 1000 400" class="w-full h-full" preserveAspectRatio="xMidYMid meet" font-family="Inter, system-ui, sans-serif">
+      <defs><filter id="ovtint" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feFlood id="ovflood" flood-color="#f5d0fe"/><feComposite in2="SourceAlpha" operator="in"/></filter></defs>
+      <g id="tg">
+        <polygon id="env-bg" points="" fill="#0f172a"/>
+        <image id="plan-img" x="0" y="0" width="1000" height="400"/>
+        <g id="ov-g" pointer-events="none"><image id="ov-img" x="0" y="0" width="4042" height="1855"/></g>
+        <g id="cal-l" pointer-events="none"></g>
+        <polygon id="env-l" points="" fill="none" stroke="#94a3b8" stroke-width="10" stroke-linejoin="round" pointer-events="none"/>
+        <g id="zone-l"></g>
+        <g id="hl-l" pointer-events="none"></g>
+        <g id="zdraft-l" pointer-events="none"></g>
+        <g id="pass-l" pointer-events="none"></g>
+        <g id="route-l" pointer-events="none"></g>
+        <g id="pts-l"></g>
+        <g id="user-l" pointer-events="none"></g>
+        <g id="tip-l" pointer-events="none"></g>
+      </g>
+    </svg>
+  </div>
+</main>
+
+<!-- Modale CSV -->
+<div id="csv-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+    <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+      <div><h2 class="text-base font-bold text-white">Fichier</h2>
+      <p class="text-xs text-slate-400">Document du plan, sauvegarde, partage, CSV</p></div>
+      <button class="m-close p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 text-lg">✕</button>
+    </div>
+    <div class="mt-4 space-y-3 text-sm text-slate-300 p-4 rounded-xl bg-violet-950/30 border border-violet-800/50">
+      <div class="font-bold text-white">Document du plan</div>
+      <p class="text-xs text-slate-400">Le plan n'est pas dans l'appli : il vient d'un document <code class="text-violet-300">.gpsatelier</code> que vous importez. Il reste uniquement sur ce PC.</p>
+      <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-sm cursor-pointer">Importer un document (plan ou modifications)
+        <input type="file" id="doc-file" accept=".gpsatelier,.json" class="hidden"></label>
+      <div class="flex flex-wrap gap-4 text-xs text-slate-300">
+        <label class="flex items-center gap-1.5"><input type="radio" name="doc-mode" value="merge" checked class="accent-violet-500"> Ajouter à mes données (recommandé)</label>
+        <label class="flex items-center gap-1.5"><input type="radio" name="doc-mode" value="replace" class="accent-violet-500"> Remplacer mes données</label>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-2">
+        <button id="doc-exp-mod" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700">Exporter mes modifications<br><span class="font-normal text-slate-400">(petit fichier, sans le plan)</span></button>
+        <button id="doc-exp-full" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700">Exporter le plan complet<br><span class="font-normal text-slate-400">(plan + mes modifications)</span></button>
+      </div>
+      <button id="doc-del" class="w-full px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-200 text-xs border border-rose-800/60">Retirer le plan de ce PC</button>
+      <p id="doc-fb" class="text-xs text-emerald-400"></p>
+    </div>
+    <div class="mt-5 space-y-4 text-sm text-slate-300">
+      <div class="font-bold text-white">Emplacements en CSV</div>
+      <p>Format : <code class="text-amber-400">adresse;secteur;batiment;designation;x;y;couleur</code><br><span class="text-xs text-slate-400">L'ancien format <code>adresse;zone;designation;x;y</code> marche aussi. Couleur au format #RRGGBB (facultatif).</span></p>
+      <p class="text-xs text-slate-400">X et Y sont les coordonnées du plan affichées en haut à droite quand vous passez la souris sur le plan (sur ordinateur). Le plus simple : utilisez le bouton « + Point » pour cliquer les emplacements, puis copiez le CSV.</p>
+      <div class="flex flex-col sm:flex-row gap-3">
+        <label class="flex-1 cursor-pointer flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs">Choisir un fichier .CSV
+          <input type="file" id="csv-file" accept=".csv,.txt" class="hidden"></label>
+        <button id="csv-copy" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs border border-slate-700">Copier tous les points en CSV</button>
+      </div>
+      <label class="flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" id="csv-replace" class="accent-sky-500"> Remplacer les points du plan (sinon ils sont ajoutés)</label>
+      <textarea id="csv-text" rows="5" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 mono text-xs text-slate-300 outline-none focus:border-sky-500" placeholder="…ou collez votre CSV ici"></textarea>
+      <div class="flex gap-3">
+        <button id="csv-paste" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs">Importer le texte collé</button>
+        <button id="csv-reset" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">Revenir aux points du plan</button>
+      </div>
+      <div class="border-t border-slate-800 pt-4">
+        <p class="text-xs text-slate-400 mb-2">Sauvegarde complète (emplacements + zones + passages) : copiez le texte, gardez-le, et recollez-le ici pour tout restaurer sur un autre poste.</p>
+        <div class="flex gap-3">
+          <button id="bk-copy" class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-xs">Copier la sauvegarde</button>
+          <button id="bk-restore" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Restaurer le texte collé</button>
+        </div>
+      </div>
+      <p id="csv-fb" class="text-xs text-emerald-400 hidden"></p>
+    </div>
+  </div>
+</div>
+
+<!-- Modale emplacement (ajout / modification) -->
+<div id="add-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <form id="add-form" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-3 max-h-[94vh] overflow-y-auto">
+    <div class="flex items-center justify-between"><h2 id="add-title" class="text-lg font-bold text-white">Nouvel emplacement</h2>
+      <button type="button" class="m-close p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 text-lg">✕</button></div>
+    <p id="add-xy" class="text-xs mono text-slate-400"></p>
+    <label class="block text-xs text-slate-400">Adresse *
+      <input id="add-adr" required placeholder="ex : A01-02" class="mt-1 w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-[16px] text-white outline-none focus:border-amber-500"></label>
+    <label class="block text-xs text-slate-400">Désignation
+      <input id="add-des" placeholder="ex : Visserie inox M8" class="mt-1 w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-[16px] text-white outline-none focus:border-amber-500"></label>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block text-xs text-slate-400">Secteur
+        <input id="add-zone" list="zones-dl" placeholder="ex : Magasin Est" class="mt-1 w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-[16px] text-white outline-none focus:border-amber-500"></label>
+      <label class="block text-xs text-slate-400">Bâtiment
+        <input id="add-bat" list="bats-dl" placeholder="ex : Bâtiment principal" class="mt-1 w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-[16px] text-white outline-none focus:border-amber-500"></label>
+    </div>
+    <datalist id="zones-dl"></datalist><datalist id="bats-dl"></datalist>
+    <div class="text-xs text-slate-400">Couleur
+      <div id="add-sw" class="flex flex-wrap items-center gap-2 mt-1.5"></div>
+      <label class="flex items-center gap-2 mt-2.5 text-slate-300"><input type="checkbox" id="add-all" class="accent-amber-500 w-4 h-4"> Mettre cette couleur à tout le secteur</label>
+      <label id="add-chain-l" class="flex items-center gap-2 mt-2 text-slate-300"><input type="checkbox" id="add-chain" class="accent-amber-500 w-4 h-4"> Enchaîner : ajouter un autre emplacement après</label>
+    </div>
+    <div class="flex gap-2 pt-1">
+      <button type="submit" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">Enregistrer</button>
+      <button type="button" class="m-close flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm border border-slate-700">Annuler</button>
+    </div>
+    <div id="add-edit-tools" class="hidden flex gap-2">
+      <button type="button" id="add-move" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">Déplacer sur le plan</button>
+      <button type="button" id="add-del" class="flex-1 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 text-xs border border-rose-800">Supprimer</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modale zone -->
+<div id="zone-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <form id="zone-form" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-3">
+    <div class="flex items-center justify-between"><h2 id="zm-title" class="text-lg font-bold text-white">Nouvelle zone</h2>
+      <button type="button" class="zm-close p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 text-lg">✕</button></div>
+    <label class="block text-xs text-slate-400">Nom de la zone *
+      <input id="zm-name" required placeholder="ex : B20" class="mt-1 w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-[16px] text-white outline-none focus:border-violet-500"></label>
+    <div class="text-xs text-slate-400">C'est un…
+      <div class="grid grid-cols-2 gap-2 mt-1.5">
+        <label class="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-sm text-slate-200 cursor-pointer has-[:checked]:border-violet-500 has-[:checked]:bg-violet-500/15"><input type="radio" name="zm-type" value="bat" checked class="accent-violet-500"> Bâtiment</label>
+        <label class="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-sm text-slate-200 cursor-pointer has-[:checked]:border-violet-500 has-[:checked]:bg-violet-500/15"><input type="radio" name="zm-type" value="secteur" class="accent-violet-500"> Secteur</label>
+      </div>
+    </div>
+    <div class="text-xs text-slate-400">Couleur<div id="zm-sw" class="flex flex-wrap items-center gap-2 mt-1.5"></div></div>
+    <div class="flex gap-2 pt-1">
+      <button type="submit" class="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm">Enregistrer</button>
+      <button type="button" class="zm-close flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm border border-slate-700">Annuler</button>
+    </div>
+    <button type="button" id="zm-del" class="hidden w-full py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 text-xs border border-rose-800">Supprimer la zone (les emplacements restent)</button>
+  </form>
+</div>
+
+<script>
+function startApp(PKG) {
+// ===================== 1. DONNÉES =====================
+const W = PKG.W, H = PKG.H;
+document.getElementById("app-sub").textContent = PKG.title || "Plan chargé";
+{ const sv=document.getElementById("svg"); sv.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const pi=document.getElementById("plan-img"); pi.setAttribute("width",W); pi.setAttribute("height",H);
+  const ep=PKG.envelope.map(p=>`${p.x},${p.y}`).join(" "); document.getElementById("env-bg").setAttribute("points",ep); document.getElementById("env-l").setAttribute("points",ep);
+  const oi=document.getElementById("ov-img"); if (PKG.img.structure) { oi.setAttribute("href",PKG.img.structure); const [sw,sh]=PKG.structure_size||[4042,1855]; oi.setAttribute("width",sw); oi.setAttribute("height",sh); }
+  else document.getElementById("ov-btn").dataset.noStructure="1"; }
+const M_PER_PX = PKG.m_per_px;   // échelle estimée du plan
+const GRID = PKG.grid_p;        // grille piétons
+const GRID_E = PKG.grid_e;      // grille engins (plus de dégagement)
+
+// Points lus sur le plan AutoCAD (textes du dessin)
+const PLAN_POINTS = PKG.points;
+
+const LANDMARKS = PKG.landmarks;
+
+const LS_KEY = "gps-atelier-points-v2";
+const PALETTE = ["#38bdf8","#a3e635","#fb923c","#c084fc","#2dd4bf","#f472b6","#facc15","#f87171","#60a5fa","#e879f9","#34d399","#fbbf24"];
+const DEF_SECT = {"Magasin & racks":"#38bdf8","Préparation & kits":"#fb923c","Lignes & UEP":"#c084fc","Services":"#2dd4bf","Technique & charges":"#facc15"};
+const DEF_BAT = "Bâtiment principal";
+const hashCol = s => { let h=0; for (const c of String(s)) h=(h*31+c.charCodeAt(0))|0; return PALETTE[Math.abs(h)%PALETTE.length]; };
+const toObj = (a,i) => ({id:i+1, uid:"p"+(i+1), adresse:a[0], zone:a[1], bat:DEF_BAT, designation:a[2], color:DEF_SECT[a[1]]||hashCol(a[1]), x:a[3], y:a[4]});
+const newUid = () => Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const norm = p => ({...p, uid:p.uid||(p.id<=PKG.points.length?"p"+p.id:newUid()), zone:p.zone||p.secteur||"Sans secteur", bat:p.bat||DEF_BAT, color:/^#[0-9a-f]{6}$/i.test(p.color||"")?p.color:(DEF_SECT[p.zone]||hashCol(p.zone||""))});
+let points = PLAN_POINTS.map(toObj);
+try { const s = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (Array.isArray(s) && s.length) points = s.map(norm); } catch(e) {}
+const sectColor = z => (points.find(p=>p.zone===z)||{}).color || (zonesList.find(q=>q.type==="secteur"&&q.name===z)||{}).color || DEF_SECT[z] || hashCol(z);
+// Zones dessinées (bâtiments / secteurs)
+const ZONES_KEY="gps-atelier-zones-v1";
+const DEFAULT_ZONES = PKG.zones;
+let zonesList=null; try { const v=JSON.parse(localStorage.getItem(ZONES_KEY)||"null"); if (Array.isArray(v)) zonesList=v; } catch(e) {}
+let pointsFromStorage=false; try { pointsFromStorage=!!localStorage.getItem(LS_KEY); } catch(e) {}
+const saveZones=()=>{ try { localStorage.setItem(ZONES_KEY,JSON.stringify(zonesList)); } catch(e) {} };
+function inPoly(x,y,pts) { let c=false; for (let i=0,j=pts.length-1;i<pts.length;j=i++) { const a=pts[i],b=pts[j];
+  if (((a.y>y)!==(b.y>y)) && (x < (b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)) c=!c; } return c; }
+const polyArea=pts=>Math.abs(pts.reduce((s,a,i)=>{ const b=pts[(i+1)%pts.length]; return s+a.x*b.y-b.x*a.y; },0))/2;
+function assignDefaultZones() {
+  zonesList=JSON.parse(JSON.stringify(DEFAULT_ZONES));
+  points.forEach(p=>{ const c=zonesList.filter(z=>inPoly(p.x,p.y,z.pts)).sort((a,b)=>polyArea(a.pts)-polyArea(b.pts))[0]; if (c) { p.zone=c.name; p.color=c.color; } });
+}
+if (!zonesList) { if (!pointsFromStorage) assignDefaultZones(); else zonesList=JSON.parse(JSON.stringify(DEFAULT_ZONES)); }
+zonesList.forEach(z=>{ if (!z.uid) z.uid = z.id<=1000 ? "z"+z.id : newUid(); });
+const ENVELOPE = PKG.envelope;   // contour du grand bâtiment
+const fold = v => String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function zoneTargets() { return zonesList.map(z=>{ let c=zoneCentroid(z.pts); if (!inPoly(c.x,c.y,z.pts)) c={x:z.pts[0].x,y:z.pts[0].y};
+  return {id:-z.id, virtual:true, adresse:z.name, zone:z.type==="bat"?"Bâtiment":"Secteur", bat:"Zone", designation:`Zone ${z.name} (${z.type==="bat"?"bâtiment":"secteur"})`, color:z.color, x:Math.round(c.x), y:Math.round(c.y)}; }); }
+// Bâtiments et secteurs saisis dans les emplacements : ils deviennent aussi des destinations
+const hid = s => { let h=7; for (const c of String(s)) h=(h*131+c.charCodeAt(0))%800000; return -(100000+h); };
+function groupTargets() {
+  const zn=new Set(zonesList.map(z=>fold(z.name))), out=[];
+  for (const [key,label] of [["bat","Bâtiment"],["zone","Secteur"]]) {
+    const names=[...new Set(points.map(p=>p[key]))].filter(n=>n && n!==DEF_BAT && !zn.has(fold(n)));
+    for (const n of names) { const ps=points.filter(p=>p[key]===n); if (!ps.length) continue;
+      const cx=ps.reduce((s,p)=>s+p.x,0)/ps.length, cy=ps.reduce((s,p)=>s+p.y,0)/ps.length;
+      const rep=ps.reduce((b,p)=>Math.hypot(p.x-cx,p.y-cy)<Math.hypot(b.x-cx,b.y-cy)?p:b, ps[0]);
+      out.push({id:hid(key+"|"+n), virtual:true, group:key, adresse:n, zone:label, bat:"", designation:`${label} ${n} · ${ps.length} emplacement${ps.length>1?"s":""}`,
+        color:key==="zone"?sectColor(n):"#fbbf24", x:rep.x, y:rep.y}); } }
+  return out;
+}
+function findT(id) { if (id==null) return undefined; if (id>0) return points.find(p=>p.id===id);
+  return zoneTargets().find(t=>t.id===id) || groupTargets().find(t=>t.id===id); }
+function zoneCentroid(pts) { let a=0,cx=0,cy=0; for (let i=0;i<pts.length;i++) { const p=pts[i],q=pts[(i+1)%pts.length],f=p.x*q.y-q.x*p.y; a+=f; cx+=(p.x+q.x)*f; cy+=(p.y+q.y)*f; }
+  if (Math.abs(a)<1) { return {x:pts.reduce((s,p)=>s+p.x,0)/pts.length, y:pts.reduce((s,p)=>s+p.y,0)/pts.length}; } return {x:cx/(3*a), y:cy/(3*a)}; }
+function zoneAt(x,y,type) { const c=zonesList.filter(z=>(!type||z.type===type)&&inPoly(x,y,z.pts)); c.sort((a,b)=>polyArea(a.pts)-polyArea(b.pts)); return c[0]||null; }
+const savePoints = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(points)); } catch(e) {} };
+
+// ===================== 2. GRILLE + ITINÉRAIRE (A*) =====================
+const GW = GRID.w, GH = GRID.h, CELL = GRID.cell;
+// Flèches au sol lues sur le plan : [x, y, dx, dy, longueur] (sens de circulation des engins, circulation à droite)
+const ARROWS = PKG.arrows;
+const SPEED = {pieton:1.2, engin:2.2};            // m/s : ~4 km/h à pied, ~8 km/h en engin
+const LS_TRAVEL = "gps-atelier-mode-v1";
+let travel = "pieton"; try { if (localStorage.getItem(LS_TRAVEL)==="engin") travel="engin"; } catch(e) {}
+const decode = G => { const w=new Uint8Array(GW*GH), bin=atob(G.b64); for (let i=0;i<GW*GH;i++) w[i]=(bin.charCodeAt(i>>3)>>(7-(i&7)))&1; return w; };
+const BASE = {pieton:decode(GRID), engin:decode(GRID_E)};
+const walk = new Uint8Array(GW*GH);
+let walk0 = BASE[travel];
+const dist = new Uint8Array(GW*GH);
+function computeDist() { dist.fill(255); const q = new Int32Array(GW*GH); let h=0,t=0;
+  for (let i=0;i<GW*GH;i++) if (!walk[i]) { dist[i]=0; q[t++]=i; }
+  while (h<t) { const i=q[h++], x=i%GW, y=(i/GW)|0, d=dist[i]+1; if (d>6) continue;
+    if (x>0 && dist[i-1]>d){dist[i-1]=d;q[t++]=i-1;} if (x<GW-1 && dist[i+1]>d){dist[i+1]=d;q[t++]=i+1;}
+    if (y>0 && dist[i-GW]>d){dist[i-GW]=d;q[t++]=i-GW;} if (y<GH-1 && dist[i+GW]>d){dist[i+GW]=d;q[t++]=i+GW;} } }
+
+// Champ de sens de circulation : chaque flèche impose son sens sur sa voie (bande de ~1,6 m de large),
+// prolongée le long de l'allée jusqu'au premier obstacle (max ~45 m de chaque côté).
+const DV = [null,[1,0],[-1,0],[0,1],[0,-1]];
+const dirField = new Uint8Array(GW*GH);   // 0 = libre, 1..4 = sens, 5 = croisement (pas de contrainte)
+{ const base=BASE.pieton, half=Math.max(1,Math.round(28/CELL)), maxRun=Math.round(820/CELL);
+  for (const [x,y,dx,dy] of ARROWS) { const code = dx>0?1:dx<0?2:dy>0?3:4;
+    const cx=Math.floor(x/CELL), cy=Math.floor(y/CELL), ux=Math.abs(dx), uy=Math.abs(dy);
+    for (const sgn of [1,-1]) for (let t=(sgn>0?0:1); t<=maxRun; t++) {
+      const ax=cx+sgn*t*ux, ay=cy+sgn*t*uy; if (ax<0||ay<0||ax>=GW||ay>=GH) break;
+      if (!base[ay*GW+ax] && t>2) break;
+      for (let l=-half;l<=half;l++) { const px=ax+l*uy, py=ay+l*ux; if (px<0||py<0||px>=GW||py>=GH) continue;
+        const i=py*GW+px, cur=dirField[i]; dirField[i] = (cur===0||cur===code) ? code : 5; } } } }
+
+// Passages ajoutés à la main (traversées de ligne, portes…)
+const PASS_KEY="gps-atelier-passages-v1";
+let passages=[]; try { const v=JSON.parse(localStorage.getItem(PASS_KEY)||"[]"); if (Array.isArray(v)) passages=v; } catch(e) {}
+function applyPassages() {
+  walk.set(walk0);
+  for (const [a,b] of passages) { const L=Math.hypot(b.x-a.x,b.y-a.y), n=Math.max(1,Math.ceil(L/(CELL*0.5)));
+    for (let k=0;k<=n;k++) { const cx=Math.floor((a.x+(b.x-a.x)*k/n)/CELL), cy=Math.floor((a.y+(b.y-a.y)*k/n)/CELL);
+      for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) { const x=cx+dx,y=cy+dy; if (x>=0&&y>=0&&x<GW&&y<GH) walk[y*GW+x]=1; } } }
+  computeDist();
+}
+applyPassages();
+// Chemin le plus court : très légère préférence pour ne pas raser les obstacles, sans détour.
+const PEN = [0,0.08,0.02,0,0,0,0,0];
+const pen = i => PEN[Math.min(dist[i],7)];
+// Coût du sens de circulation (engins seulement) : contresens = interdit en pratique (x40)
+function dirCost(j, dx, dy) {
+  if (travel!=="engin") return 1;
+  const f=dirField[j]; if (!f || f===5) return 1;
+  const v=DV[f], dot=(dx*v[0]+dy*v[1])/Math.hypot(dx,dy);
+  return dot < -0.3 ? 40 : 1;
+}
+
+function snap(px, py) {
+  const cx = Math.max(0,Math.min(GW-1,Math.floor(px/CELL))), cy = Math.max(0,Math.min(GH-1,Math.floor(py/CELL)));
+  if (walk[cy*GW+cx]) return cy*GW+cx;
+  for (let r=1;r<160;r++) { let best=-1, bd=1e9;
+    for (let dy=-r;dy<=r;dy++) for (let dx=-r;dx<=r;dx++) {
+      if (Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;
+      const x=cx+dx,y=cy+dy; if (x<0||y<0||x>=GW||y>=GH) continue;
+      const i=y*GW+x; if (walk[i]) { const d=dx*dx+dy*dy; if (d<bd){bd=d;best=i;} } }
+    if (best>=0) return best; }
+  return -1;
+}
+
+function astar(s, g) {
+  const N=GW*GH, gs=new Float32Array(N).fill(Infinity), from=new Int32Array(N).fill(-1), closed=new Uint8Array(N);
+  const heap=[], gx=g%GW, gy=(g/GW)|0;
+  const hfn = i => { const dx=Math.abs(i%GW-gx), dy=Math.abs(((i/GW)|0)-gy); return Math.max(dx,dy)+0.4142*Math.min(dx,dy); };
+  const push=(f,i)=>{heap.push([f,i]);let k=heap.length-1;while(k>0){const p=(k-1)>>1;if(heap[p][0]<=heap[k][0])break;[heap[p],heap[k]]=[heap[k],heap[p]];k=p;}};
+  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let k=0;for(;;){const l=2*k+1,r=l+1;let m=k;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===k)break;[heap[m],heap[k]]=[heap[k],heap[m]];k=m;}}return top;};
+  gs[s]=0; push(hfn(s),s);
+  const D=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.4142],[1,-1,1.4142],[-1,1,1.4142],[-1,-1,1.4142]];
+  while (heap.length) { const [,i]=pop(); if (closed[i]) continue; if (i===g) break; closed[i]=1;
+    const x=i%GW, y=(i/GW)|0;
+    for (const [dx,dy,c] of D) { const nx=x+dx, ny=y+dy; if (nx<0||ny<0||nx>=GW||ny>=GH) continue;
+      const j=ny*GW+nx; if (!walk[j]||closed[j]) continue;
+      if (dx&&dy && (!walk[y*GW+nx]||!walk[ny*GW+x])) continue;
+      const ng=gs[i]+c*(1+pen(j))*dirCost(j,dx,dy); if (ng<gs[j]) { gs[j]=ng; from[j]=i; push(ng+hfn(j),j); } } }
+  if (s!==g && from[g]<0) return null;
+  const out=[]; for (let i=g;i>=0;i=from[i]) { out.push(i); if (i===s) break; } return out.reverse();
+}
+
+function lineFree(a, b) {   // ligne droite praticable (et dans le bon sens pour un engin)
+  const L=Math.hypot(b.x-a.x,b.y-a.y), n=Math.ceil(L/(CELL*0.4)), dx=b.x-a.x, dy=b.y-a.y;
+  for (let k=0;k<=n;k++) { const t=k/n, x=Math.floor((a.x+dx*t)/CELL), y=Math.floor((a.y+dy*t)/CELL);
+    const i=y*GW+x; if (!walk[i]) return false; if (L>0 && dirCost(i,dx,dy)>1) return false; }
+  return true;
+}
+const cellPt = i => ({x:(i%GW+0.5)*CELL, y:(((i/GW)|0)+0.5)*CELL});
+let lastWrongWay = 0;
+function computeRoute(start, end) {
+  const s=snap(start.x,start.y), g=snap(end.x,end.y); if (s<0||g<0) return null;
+  const cells=astar(s,g); if (!cells) return null;
+  lastWrongWay=0; for (let k=1;k<cells.length;k++) { const a=cells[k-1],b=cells[k]; if (dirCost(b,(b%GW)-(a%GW),((b/GW)|0)-((a/GW)|0))>1) lastWrongWay++; }
+  const raw=cells.map(cellPt);
+  const sm=[raw[0]]; let k=0;
+  while (k<raw.length-1) { let j=Math.min(raw.length-1,k+400); while (j>k+1 && !lineFree(raw[k],raw[j])) j--; sm.push(raw[j]); k=j; }
+  const path=[{x:start.x,y:start.y}];
+  for (const p of sm) { const l=path[path.length-1]; if (Math.hypot(p.x-l.x,p.y-l.y)>6) path.push(p); }
+  const l=path[path.length-1]; if (Math.hypot(end.x-l.x,end.y-l.y)>6) path.push({x:end.x,y:end.y});
+  return path;
+}
+function setTravel(m) {
+  travel=m; try { localStorage.setItem(LS_TRAVEL,m); } catch(e) {}
+  walk0=BASE[m]; applyPassages(); route=[];
+  document.querySelectorAll("[data-travel]").forEach(b=>{ const on=b.dataset.travel===m;
+    b.classList.toggle("bg-emerald-600",on&&m==="pieton"); b.classList.toggle("bg-orange-500",on&&m==="engin");
+    b.classList.toggle("text-white",on); b.classList.toggle("bg-slate-800",!on); b.classList.toggle("text-slate-300",!on); });
+}
+
+// ===================== 3. ÉTAT =====================
+let batFilter="ALL", showLabels=false, editingId=null, query="", zoneFilter="ALL", selectedId=(points.find(p=>p.adresse===PKG.default_target)||points[0]||{}).id ?? null;
+const LM0=PKG.default_start&&LANDMARKS[PKG.default_start]?PKG.default_start:Object.keys(LANDMARKS)[0];
+let user=LM0?{...LANDMARKS[LM0]}:null, mode=null, route=[], cal=[];
+let lastOv=true, zoneDraft=[], reshapeId=null, selZoneId=null, passStart=null, moveId=null, T={x:0,y:0,s:1}, drag=false, dragStart={x:0,y:0}, anim=null, pendingAdd=null;
+const $=id=>document.getElementById(id);
+const svg=$("svg"), tg=$("tg"), vp=$("vp");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// ===================== 4. RENDU =====================
+const filtered=()=>{ const q=fold(query.trim());
+  const zt=zoneTargets().filter(t=>(zoneFilter==="ALL"||t.adresse===zoneFilter)&&(batFilter==="ALL"||t.adresse===batFilter)&&(!q||fold(t.adresse).includes(q)));
+  const gt=groupTargets().filter(t=>(zoneFilter==="ALL"||(t.group==="zone"&&t.adresse===zoneFilter))&&(batFilter==="ALL"||(t.group==="bat"&&t.adresse===batFilter))&&(!q||fold(t.adresse).includes(q)));
+  const pts=points.filter(p=>(zoneFilter==="ALL"||p.zone===zoneFilter)&&(batFilter==="ALL"||p.bat===batFilter)&&(!q||[p.adresse,p.designation,p.zone,p.bat].some(v=>fold(v).includes(q))));
+  return zt.concat(gt,pts); };
+
+function renderChips() {
+  const zones=[...new Set([...points.map(p=>p.zone), ...zonesList.filter(z=>z.type==="secteur").map(z=>z.name)])],
+        bats=[...new Set([...points.map(p=>p.bat), ...zonesList.filter(z=>z.type==="bat").map(z=>z.name)])];
+  if (zoneFilter!=="ALL" && !zones.includes(zoneFilter)) zoneFilter="ALL";
+  if (batFilter!=="ALL" && !bats.includes(batFilter)) batFilter="ALL";
+  $("chips").innerHTML=["ALL",...zones].map(z=>`<button data-zone="${esc(z)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 flex items-center gap-1.5 ${z===zoneFilter?"bg-amber-500 text-slate-950":"bg-slate-800 text-slate-200 hover:bg-slate-700"}">${z==="ALL"?"":`<span class="w-2.5 h-2.5 rounded-full" style="background:${sectColor(z)}"></span>`}${z==="ALL"?"Tous les secteurs":esc(z)}</button>`).join("");
+  $("bat-filter").innerHTML=`<option value="ALL">Tous les bâtiments</option>`+bats.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join("");
+  $("bat-filter").value=batFilter;
+  $("zones-dl").innerHTML=zones.map(z=>`<option value="${esc(z)}">`).join("");
+  $("bats-dl").innerHTML=bats.map(b=>`<option value="${esc(b)}">`).join("");
+}
+
+function renderList(f) {
+  const nz=f.filter(p=>p.virtual&&!p.group).length, ng=f.filter(p=>p.group).length, np=f.length-nz-ng;
+  $("count").textContent=[nz?`${nz} zone${nz>1?"s":""}`:"", ng?`${ng} bât./secteur${ng>1?"s":""}`:"", `${np} emplacement${np>1?"s":""}`].filter(Boolean).join(" · ");
+  $("list").innerHTML = f.length ? f.map(p=>{ const sel=p.id===selectedId; return `
+    <button data-id="${p.id}" class="w-full text-left p-3 rounded-xl border flex items-start justify-between gap-2 group ${sel?"bg-amber-500/15 border-amber-500/60 shadow-md":"bg-slate-950/60 hover:bg-slate-800/80 border-slate-800/80"}" style="border-left:5px solid ${p.color}">
+      <div class="min-w-0"><div class="flex items-center gap-2">
+        <span class="mono text-sm font-bold px-2 py-0.5 rounded ${sel?"bg-amber-500 text-slate-950":"bg-slate-800"}" style="${sel?"":`color:${p.color}`}">${esc(p.adresse)}</span>
+        <span class="text-xs text-slate-400 truncate">${p.virtual?(p.group?`<span class="px-1.5 py-0.5 rounded ${p.group==="bat"?"bg-amber-500/20 text-amber-300":"bg-teal-500/20 text-teal-300"} font-semibold">${p.group==="bat"?"BÂTIMENT":"SECTEUR"}</span>`:`<span class="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 font-semibold">ZONE</span> ${esc(p.zone)}`):`${esc(p.zone)} · ${esc(p.bat)}`}</span></div>
+        <p class="text-sm text-slate-100 font-medium mt-1 truncate">${esc(p.designation)}</p></div>
+      <span class="shrink-0 mt-1 text-slate-500 group-hover:text-cyan-400">→</span></button>`; }).join("")
+    : `<div class="p-6 text-center text-slate-500 text-xs">Aucun emplacement trouvé pour « <span class="text-slate-300">${esc(query)}</span> ».</div>`;
+}
+
+function renderPoints(f) {
+  const ids=new Set(f.map(p=>p.id)), searching=query.trim()||zoneFilter!=="ALL"||batFilter!=="ALL";
+  const vt=selectedId<0?findT(selectedId):null;
+  const pts=[...points, ...(vt?[vt]:[])].sort((a,b)=>(a.id===selectedId)-(b.id===selectedId));
+  const lab=(p,c)=>`<text y="-11" fill="${c}" font-size="10" font-family="JetBrains Mono" font-weight="bold" text-anchor="middle" paint-order="stroke" stroke="#0b1120" stroke-width="3.5" stroke-linejoin="round">${esc(p.adresse.length>20?p.adresse.slice(0,19)+"…":p.adresse)}</text>`;
+  const overview = !searching && T.s<1.5 && !disp.lbAll;
+  $("pts-l").innerHTML=pts.map(p=>{ const sel=p.id===selectedId, m=ids.has(p.id), c=p.color;
+    if (overview && !sel) return "";
+    const inner = sel
+      ? `<circle r="16" fill="none" stroke="#f59e0b" stroke-width="2.5" class="pulse"/><circle r="16" fill="none" stroke="#fbbf24" stroke-width="1.5" class="pulse2"/><circle r="11" fill="#f59e0b" fill-opacity=".25"/><circle r="7" stroke="#0f172a" stroke-width="2" class="beacon"/>`
+      : (searching&&m) || (showLabels&&(!searching||m))
+      ? `<circle r="9" fill="${c}" fill-opacity=".28"/><circle r="5.5" fill="${c}" stroke="#0b1120" stroke-width="1.8"/>${lab(p,c)}`
+      : `<circle r="8" fill="transparent"/><circle r="5.2" fill="${c}" stroke="#0b1120" stroke-width="1.8"/>`;
+    return `<g transform="translate(${p.x} ${p.y})" data-id="${p.id}" style="cursor:pointer" opacity="${searching&&!m&&!sel?0.25:1}"><g class="${sel?"sc":"scp"}">${inner}</g></g>`; }).join("");
+}
+
+function renderUser() {
+  $("user-l").innerHTML = user ? `<g transform="translate(${user.x} ${user.y})"><g class="sc">
+    <circle r="15" fill="none" stroke="#10b981" stroke-width="2.5" class="upulse"/><circle r="10" fill="#10b981" fill-opacity=".3"/>
+    <circle r="6.5" fill="#10b981" stroke="#fff" stroke-width="2"/>
+    <g transform="translate(0 -24)"><rect x="-24" y="-11" width="48" height="18" rx="5" fill="#065f46" stroke="#34d399" stroke-width="1.5"/>
+    <text y="1.5" fill="#fff" font-size="9.5" font-weight="bold" text-anchor="middle">VOUS</text></g></g></g>` : "";
+  $("user-label").textContent = user ? user.label : "—";
+}
+
+const K = () => (W/1200) / Math.pow(Math.max(T.s,0.5), 0.8);
+
+function drawRoute() {
+  const t=findT(selectedId), nav=$("nav");
+  if (!user||!t) { $("route-l").innerHTML=""; nav.classList.add("hidden"); route=[]; return; }
+  if (!route.length) {
+    route = computeRoute(user,t) || [];
+    let px=0; for (let i=1;i<route.length;i++) px+=Math.hypot(route[i].x-route[i-1].x,route[i].y-route[i-1].y);
+    const m=Math.max(2,Math.round(px*M_PER_PX)), sec=Math.max(5,Math.round(m/SPEED[travel]));
+    const how = travel==="engin" ? "en engin" : "à pied";
+    $("n-badge").textContent=t.adresse; $("n-zone").textContent= t.group ? t.designation : t.virtual ? `Zone · ${t.zone}` : `${t.zone} · ${t.bat}`; $("n-badge").style.borderColor=t.color; $("n-title").textContent=t.designation;
+    $("n-dist").textContent = route.length ? `${m} m` : "Pas de chemin trouvé";
+    $("n-time").textContent = route.length ? (sec>=60?`~${Math.floor(sec/60)} min ${sec%60}s ${how}`:`~${sec} sec ${how}`) : "";
+    $("n-mode").textContent = travel==="engin" ? (lastWrongWay>2 ? "Engin · attention : passage à contresens obligatoire sur une partie" : "Engin · sens de circulation au sol respecté") : "Piéton · chemin le plus court";
+    $("n-mode").className = "text-[11px] font-semibold uppercase tracking-wider " + (travel==="engin" ? (lastWrongWay>2?"text-rose-300":"text-orange-300") : "text-emerald-300");
+    nav.classList.remove("hidden");
+  }
+  if (route.length<2) { $("route-l").innerHTML=""; return; }
+  const k=K(), pa=route.map(p=>`${p.x.toFixed(0)},${p.y.toFixed(0)}`).join(" ");
+  let chev="";
+  for (let i=1;i<route.length;i++) { const a=route[i-1],b=route[i],L=Math.hypot(b.x-a.x,b.y-a.y),ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
+    for (let d=32*k; d<L-22*k; d+=55*k) { const r=d/L;
+      chev+=`<g transform="translate(${(a.x+(b.x-a.x)*r).toFixed(0)} ${(a.y+(b.y-a.y)*r).toFixed(0)}) rotate(${ang.toFixed(0)}) scale(${k})"><path d="M-5,-5 L3,0 L-5,5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>`; } }
+  const l=route[route.length-1], p=route[route.length-2], ang=Math.atan2(l.y-p.y,l.x-p.x), pb=Math.min(14*k,Math.hypot(l.x-p.x,l.y-p.y)*0.4);
+  const end=`<g transform="translate(${(l.x-Math.cos(ang)*pb).toFixed(0)} ${(l.y-Math.sin(ang)*pb).toFixed(0)}) rotate(${(ang*180/Math.PI).toFixed(0)}) scale(${k})"><polygon points="8,0 -10,-9 -6,0 -10,9" fill="#fbbf24" stroke="#0f172a" stroke-width="1.5"/></g>`;
+  $("route-l").innerHTML=`
+    <polyline points="${pa}" fill="none" stroke="#0b1120" stroke-width="${9*k}" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
+    <polyline points="${pa}" fill="none" stroke="#06b6d4" stroke-width="${12*k}" stroke-linecap="round" stroke-linejoin="round" opacity=".25"/>
+    <polyline points="${pa}" fill="none" stroke="#0284c7" stroke-width="${5*k}" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${pa}" fill="none" stroke="#67e8f9" stroke-width="${3.5*k}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${10*k},${8*k}" class="flow" style="--d:${36*k}"/>
+    ${chev}${end}`;
+}
+
+function drawTip() {
+  const p=findT(selectedId); if (!p) { $("tip-l").innerHTML=""; return; }
+  const d=p.designation.length>26?p.designation.slice(0,26)+"…":p.designation;
+  $("tip-l").innerHTML=`<g transform="translate(${p.x} ${p.y})"><g class="sc"><g transform="translate(-79 ${p.y<300?18:-58})">
+    <rect width="158" height="40" rx="6" fill="#0f172a" stroke="#f59e0b" stroke-width="1.8"/>
+    <text x="9" y="16" fill="#fbbf24" font-size="11" font-family="JetBrains Mono" font-weight="bold">${esc(p.adresse)}</text>
+    <text x="9" y="30" fill="#e2e8f0" font-size="9.5">${esc(d)}</text></g></g></g>`;
+}
+
+function renderAll() { const f=filtered(); renderChips(); renderList(f); renderPoints(f); renderUser(); drawRoute(); drawTip();
+  if (selZoneId) { const z=zonesList.find(q=>q.id===selZoneId); if (z) { const n=zonePoints(z).length; $("zc-count").textContent=`${n} emplacement${n>1?"s":""}`; } } }
+
+// ===================== 5. CAMÉRA =====================
+let rafQ=false;
+function apply() {
+  tg.setAttribute("transform",`translate(${T.x} ${T.y}) scale(${T.s})`);
+  svg.style.setProperty("--k", K());
+  $("zl").textContent=`${Math.round(T.s*100)}%`;
+  const sl=(typeof disp!=="undefined"&&disp.lbAll)||T.s>=2.4, ov=T.s<1.5;
+  if (sl!==showLabels || ov!==lastOv) { showLabels=sl; lastOv=ov; renderPoints(filtered()); }
+  if (!rafQ) { rafQ=true; requestAnimationFrame(()=>{ rafQ=false; drawRoute(); if (typeof drawPass==="function") drawPass(); if (typeof drawZones==="function") { drawZones(); drawDraft(); drawHL(); } if (typeof drawCal==="function" && mode==="cal") drawCal(); }); }
+}
+function animateTo(x,y,s) {
+  if (anim) cancelAnimationFrame(anim);
+  const a={...T}, t0=performance.now();
+  const step=now=>{ const p=Math.min((now-t0)/450,1), e=1-Math.pow(1-p,3);
+    T.x=a.x+(x-a.x)*e; T.y=a.y+(y-a.y)*e; T.s=a.s+(s-a.s)*e; apply(); if (p<1) anim=requestAnimationFrame(step); };
+  anim=requestAnimationFrame(step);
+}
+function fitRoute() {
+  const pts = route.length ? route : [findT(selectedId)].filter(Boolean);
+  if (!pts.length) return;
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for (const p of pts) { x0=Math.min(x0,p.x); y0=Math.min(y0,p.y); x1=Math.max(x1,p.x); y1=Math.max(y1,p.y); }
+  const bw=Math.max(1400,(x1-x0)+1000), bh=Math.max(900,(y1-y0)+900);
+  const s=Math.max(0.9,Math.min(6,Math.min(W/bw,H/bh)));
+  animateTo(W/2-(x0+x1)/2*s, H/2-(y0+y1)/2*s, s);
+}
+function focusTarget() { const p=findT(selectedId); if (!p) return; const s=5; animateTo(W/2-p.x*s, H/2-p.y*s, s); }
+function zoomBy(f, cx=W/2, cy=H/2) { const ns=Math.max(0.6,Math.min(14,T.s*f)), r=ns/T.s; T.x=cx-(cx-T.x)*r; T.y=cy-(cy-T.y)*r; T.s=ns; apply(); }
+function toSvg(clX, clY) { const r=svg.getBoundingClientRect(), a=W/H; let rw,rh,ox,oy;
+  if (r.width/r.height>a) { rh=r.height; rw=rh*a; ox=(r.width-rw)/2; oy=0; } else { rw=r.width; rh=rw/a; ox=0; oy=(r.height-rh)/2; }
+  return { x:(clX-r.left-ox)/rw*W, y:(clY-r.top-oy)/rh*H }; }
+const toPlan = (clX,clY) => { const p=toSvg(clX,clY); return { x:(p.x-T.x)/T.s, y:(p.y-T.y)/T.s }; };
+
+// ===================== 6. ACTIONS =====================
+function select(id) { selectedId=id; route=[]; renderAll();
+  const t=findT(id);
+  if (t && t.group) highlight(t.group==="bat"?"bat":"secteur", t.adresse, false);
+  else if (t && t.virtual) highlight("zone", -t.id, false);
+  else clearHL();
+  fitRoute(); }
+function setUser(x,y,label) {
+  x=Math.max(0,Math.min(W,Math.round(x))); y=Math.max(0,Math.min(H,Math.round(y)));
+  user={x,y,label:label||`X=${x}, Y=${y}`}; if (!label) $("landmark").value="";
+  setMode(null); route=[]; renderAll(); if (selectedId) fitRoute();
+}
+function setMode(m) {
+  mode=m; vp.classList.toggle("pick",!!m); $("pick-banner").classList.toggle("hidden",!m);
+  $("pick-banner").classList.toggle("bg-emerald-600",m==="user"||!m); $("pick-banner").classList.toggle("bg-amber-600",m==="add"||m==="move"); $("pick-banner").classList.toggle("bg-fuchsia-600",m==="cal"); $("pick-banner").classList.toggle("bg-cyan-700",m==="pass");
+  if (m!=="cal") { cal=[]; const l=document.getElementById("cal-l"); if (l) l.innerHTML=""; }
+  if (m!=="pass") passStart=null;
+  if (m!=="zone") { zoneDraft=[]; reshapeId=null; const l=document.getElementById("zdraft-l"); if (l) l.innerHTML=""; }
+  $("pick-done").classList.toggle("hidden",m!=="zone"); $("pick-undo").classList.toggle("hidden",m!=="zone");
+  $("pick-banner").classList.toggle("bg-violet-600",m==="zone");
+  $("pick-text").textContent = m==="zone" ? "Cliquez les coins de la zone, puis Terminer" : m==="pass" ? "Passage : cliquez le 1er côté" : m==="add" ? "Cliquez sur le plan à l'endroit de l'emplacement à ajouter" : m==="move" ? "Cliquez sur le plan la nouvelle position de l'emplacement" : "Cliquez sur le plan à l'endroit où vous êtes";
+  $("btn-loc-text").textContent = m==="user" ? "Cliquez sur le plan…" : "Indiquer où je suis";
+}
+function planClick(clX, clY) {
+  const p=toPlan(clX,clY);
+  if (mode==="cal") { calClick(p); return true; }
+  if (mode==="zone") { zoneClick(p); return true; }
+  if (mode==="pass") { if (!passStart) { passStart=p; $("pick-text").textContent="Passage : cliquez le 2e côté"; drawPass(); }
+    else { passages.push([{x:Math.round(passStart.x),y:Math.round(passStart.y)},{x:Math.round(p.x),y:Math.round(p.y)}]); passStart=null;
+      try{localStorage.setItem(PASS_KEY,JSON.stringify(passages));}catch(e){} applyPassages(); setMode(null); route=[]; renderAll(); drawPass(); }
+    return true; }
+  if (mode==="user") { setUser(p.x,p.y); return true; }
+  if (mode==="add") { pendingAdd={x:Math.round(p.x),y:Math.round(p.y)}; setMode(null); openEditor({x:pendingAdd.x,y:pendingAdd.y}); return true; }
+  if (mode==="move") { const q=points.find(o=>o.id===moveId); setMode(null); if (q) { q.x=Math.round(p.x); q.y=Math.round(p.y); const zb=zoneAt(q.x,q.y,"bat"); if (zb) q.bat=zb.name; savePoints(); select(q.id); } return true; }
+  return false;
+}
+
+// ===================== 7. ÉVÉNEMENTS =====================
+$("landmark").innerHTML=`<option value="">Repère rapide…</option>`+Object.entries(LANDMARKS).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join("");
+$("landmark").value=LM0||"";
+document.querySelectorAll("[data-travel]").forEach(b=>b.addEventListener("click",()=>{ setTravel(b.dataset.travel); renderAll(); fitRoute(); }));
+setTravel(travel);
+$("landmark").addEventListener("change",e=>{ const l=LANDMARKS[e.target.value]; if (l) setUser(l.x,l.y,l.label); });
+$("btn-loc").addEventListener("click",()=>setMode(mode==="user"?null:"user"));
+$("btn-add").addEventListener("click",()=>setMode(mode==="add"?null:"add"));
+$("pick-cancel").addEventListener("click",()=>setMode(null));
+$("chips").addEventListener("click",e=>{ const b=e.target.closest("[data-zone]"); if (b) { zoneFilter=b.dataset.zone; renderAll(); if (zoneFilter==="ALL") clearHL(); else highlight("secteur", zoneFilter, true); } });
+$("list").addEventListener("click",e=>{ const b=e.target.closest("[data-id]"); if (b) select(+b.dataset.id); });
+$("pts-l").addEventListener("click",e=>{ if (mode) return; const g=e.target.closest("[data-id]"); if (g) select(+g.dataset.id); });
+$("search").addEventListener("input",e=>{ query=e.target.value; if (query.trim()) { zoneFilter="ALL"; batFilter="ALL"; } $("clear").classList.toggle("hidden",!query); renderAll();
+  const f=filtered(); if (f.length===1 && query.trim().length>=2 && f[0].id!==selectedId) select(f[0].id); });
+$("clear").addEventListener("click",()=>{ query=""; $("search").value=""; $("clear").classList.add("hidden"); renderAll(); });
+$("n-close").addEventListener("click",()=>{ selectedId=null; route=[]; renderAll(); clearHL(); });
+$("n-fit").addEventListener("click",fitRoute); $("n-zoom").addEventListener("click",focusTarget);
+document.querySelectorAll(".zb").forEach(b=>b.addEventListener("click",()=>zoomBy(+b.dataset.z)));
+$("reset").addEventListener("click",()=>animateTo(0,0,1));
+
+vp.addEventListener("wheel",e=>{ e.preventDefault(); if (anim) cancelAnimationFrame(anim); const p=toSvg(e.clientX,e.clientY); zoomBy(e.deltaY<0?1.15:0.87,p.x,p.y); },{passive:false});
+vp.addEventListener("mousedown",e=>{ if (e.button!==0) return; if (mode && planClick(e.clientX,e.clientY)) return;
+  drag=true; if (anim) cancelAnimationFrame(anim); const p=toSvg(e.clientX,e.clientY); dragStart={x:p.x-T.x,y:p.y-T.y}; });
+window.addEventListener("mousemove",e=>{ if (e.target.closest && e.target.closest("#vp")) { const q=toPlan(e.clientX,e.clientY);
+    $("cx").textContent=String(Math.round(q.x)).padStart(4,"0"); $("cy").textContent=String(Math.round(q.y)).padStart(4,"0"); }
+  if (!drag) return; const p=toSvg(e.clientX,e.clientY); T.x=p.x-dragStart.x; T.y=p.y-dragStart.y; apply(); });
+window.addEventListener("mouseup",()=>drag=false);
+let lastD=null;
+vp.addEventListener("touchstart",e=>{ if (anim) cancelAnimationFrame(anim);
+  if (e.touches.length===1) { const t=e.touches[0]; if (mode && planClick(t.clientX,t.clientY)) return;
+    drag=true; const p=toSvg(t.clientX,t.clientY); dragStart={x:p.x-T.x,y:p.y-T.y}; }
+  else if (e.touches.length===2) { drag=false; lastD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY); } },{passive:true});
+vp.addEventListener("touchmove",e=>{ e.preventDefault();
+  if (e.touches.length===1 && drag) { const p=toSvg(e.touches[0].clientX,e.touches[0].clientY); T.x=p.x-dragStart.x; T.y=p.y-dragStart.y; apply(); }
+  else if (e.touches.length===2 && lastD) { const a=e.touches[0],b=e.touches[1], d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+    const p=toSvg((a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2); zoomBy(d/lastD,p.x,p.y); lastD=d; } },{passive:false});
+vp.addEventListener("touchend",()=>{ drag=false; lastD=null; });
+
+// Emplacements : ajout, modification, couleur, déplacement, suppression
+let pickColor=PALETTE[0], delArm=false;
+function renderSwatches() {
+  const cols=[...new Set([...PALETTE, pickColor])];
+  $("add-sw").innerHTML=cols.map(c=>`<button type="button" data-c="${c}" class="sw ${c===pickColor?"on":""}" style="background:${c}" title="${c}"></button>`).join("")
+    + `<label class="sw flex items-center justify-center bg-slate-800 cursor-pointer text-slate-300 text-sm" title="Autre couleur">+<input type="color" id="add-col" value="${pickColor}" class="sr-only"></label>`;
+}
+function openEditor(p) {
+  editingId=p.id??null; delArm=false;
+  $("add-title").textContent = editingId ? "Modifier l'emplacement" : "Nouvel emplacement";
+  $("add-xy").textContent=`Position : X=${Math.round(p.x)}, Y=${Math.round(p.y)}`;
+  $("add-adr").value=p.adresse||""; $("add-des").value=p.designation||"";
+  $("add-zone").value=p.zone|| (zoneFilter!=="ALL"?zoneFilter:""); $("add-bat").value=p.bat|| (batFilter!=="ALL"?batFilter:DEF_BAT);
+  let zc=null;
+  if (!editingId) { const zb=zoneAt(p.x,p.y,"bat"), zs=zoneAt(p.x,p.y,"secteur");
+    if (zb) $("add-bat").value=zb.name; if (zs) { $("add-zone").value=zs.name; zc=zs.color; } else if (zb && !$("add-zone").value) zc=zb.color; }
+  pickColor=p.color|| zc || ($("add-zone").value?sectColor($("add-zone").value):PALETTE[0]); $("add-all").checked=false;
+  $("add-chain-l").classList.toggle("hidden",!!editingId); if (editingId) $("add-chain").checked=false;
+  $("add-edit-tools").classList.toggle("hidden",!editingId); $("add-del").textContent="Supprimer";
+  renderSwatches(); renderChips(); $("add-modal").classList.remove("hidden"); setTimeout(()=>$("add-adr").focus(),50);
+}
+$("add-sw").addEventListener("click",e=>{ const b=e.target.closest("[data-c]"); if (b) { pickColor=b.dataset.c; renderSwatches(); } });
+$("add-sw").addEventListener("input",e=>{ if (e.target.id==="add-col") { pickColor=e.target.value; renderSwatches(); } });
+$("add-zone").addEventListener("change",()=>{ const z=$("add-zone").value.trim(); if (z && points.some(p=>p.zone===z) && !editingId) { pickColor=sectColor(z); renderSwatches(); } });
+$("add-form").addEventListener("submit",e=>{ e.preventDefault();
+  const data={adresse:$("add-adr").value.trim(), designation:$("add-des").value.trim()||$("add-adr").value.trim(),
+    zone:$("add-zone").value.trim()||"Mes emplacements", bat:$("add-bat").value.trim()||DEF_BAT, color:pickColor};
+  if (!data.adresse) return;
+  let id=editingId;
+  if (id) { const p=points.find(q=>q.id===id); Object.assign(p,data); }
+  else { if (!pendingAdd) return; id=points.reduce((m,p)=>Math.max(m,p.id),0)+1; points.push({id,uid:newUid(),...data,x:pendingAdd.x,y:pendingAdd.y}); }
+  if ($("add-all").checked) points.forEach(p=>{ if (p.zone===data.zone) p.color=pickColor; });
+  const chain=!editingId && $("add-chain").checked;
+  savePoints(); $("add-modal").classList.add("hidden"); pendingAdd=null; editingId=null;
+  if (chain) { selectedId=id; route=[]; renderAll(); setMode("add"); } else select(id); });
+$("add-move").addEventListener("click",()=>{ moveId=editingId; $("add-modal").classList.add("hidden"); setMode("move"); });
+$("add-del").addEventListener("click",()=>{ if (!delArm) { delArm=true; $("add-del").textContent="Confirmer la suppression"; return; }
+  points=points.filter(p=>p.id!==editingId); if (selectedId===editingId) selectedId=null; savePoints();
+  $("add-modal").classList.add("hidden"); editingId=null; route=[]; renderAll(); });
+$("n-edit").addEventListener("click",()=>{ const p=findT(selectedId); if (!p) return; if (p.group) { if (p.group==="bat") { batFilter=p.adresse; zoneFilter="ALL"; } else { zoneFilter=p.adresse; batFilter="ALL"; } query=""; $("search").value=""; renderAll(); return; }
+  if (p.virtual) { const z=zonesList.find(q=>q.id===-p.id); if (z) openZoneModal(z); } else openEditor(p); });
+$("bat-filter").addEventListener("change",e=>{ batFilter=e.target.value; renderAll(); if (batFilter==="ALL") clearHL(); else highlight("bat", batFilter, true); });
+
+// CSV
+const fb=msg=>{ $("csv-fb").textContent=msg; $("csv-fb").classList.remove("hidden"); };
+function importCSV(text) {
+  const rows=text.split(/\r?\n/).filter(l=>l.trim()), np=[]; let base=$("csv-replace").checked?0:points.reduce((m,p)=>Math.max(m,p.id),0);
+  const isNew = /batiment|bâtiment/i.test(rows[0]||"") || (rows[0]||"").split(";").length>=7;
+  rows.forEach((l,i)=>{ if (i===0 && /adresse/i.test(l)) return; let c=l.split(";"); if (c.length<5) return;
+    let bat=DEF_BAT, color=null; if (isNew && c.length>=6) { bat=c[2].trim()||DEF_BAT; color=(c[6]||"").trim(); c=[c[0],c[1],c[3],c[4],c[5]]; }
+    if (isNew) { const x=parseFloat(c[3].replace(",",".")), y=parseFloat(c[4].replace(",",".")); if (isNaN(x)||isNaN(y)) return;
+      np.push(norm({id:++base, adresse:c[0].trim(), zone:c[1].trim()||"Import", bat, designation:c[2].trim(), color, x, y})); return; }
+    const x=parseFloat(c[3].replace(",",".")), y=parseFloat(c[4].replace(",",".")); if (isNaN(x)||isNaN(y)) return;
+    np.push(norm({id:++base, adresse:c[0].trim(), zone:c[1].trim()||"Import", designation:c[2].trim(), x, y})); });
+  if (!np.length) { fb("Aucune ligne valide trouvée (format : adresse;zone;designation;x;y)."); return; }
+  points=$("csv-replace").checked?np:points.concat(np); savePoints(); selectedId=np[0].id; route=[];
+  fb(`${np.length} point${np.length>1?"s":""} chargé${np.length>1?"s":""} !`); renderAll(); fitRoute();
+}
+$("btn-csv").addEventListener("click",()=>$("csv-modal").classList.remove("hidden"));
+document.querySelectorAll(".m-close").forEach(b=>b.addEventListener("click",()=>{ $("csv-modal").classList.add("hidden"); $("add-modal").classList.add("hidden"); }));
+$("csv-file").addEventListener("change",e=>{ const f=e.target.files[0]; if (!f) return; const r=new FileReader(); r.onload=ev=>importCSV(ev.target.result); r.readAsText(f); e.target.value=""; });
+$("csv-paste").addEventListener("click",()=>importCSV($("csv-text").value));
+$("csv-copy").addEventListener("click",async()=>{ const t="adresse;secteur;batiment;designation;x;y;couleur\n"+points.map(p=>[p.adresse,p.zone,p.bat,p.designation,p.x,p.y,p.color].join(";")).join("\n");
+  $("csv-text").value=t; try { await navigator.clipboard.writeText(t); fb("CSV copié dans le presse-papiers."); } catch(e) { fb("Le CSV est dans la zone de texte : sélectionnez-le et copiez-le."); } });
+$("bk-copy").addEventListener("click",async()=>{ const t=JSON.stringify({app:"gps-atelier",v:1,points,zones:zonesList,passages});
+  $("csv-text").value=t; try { await navigator.clipboard.writeText(t); fb("Sauvegarde copiée dans le presse-papiers."); } catch(e) { fb("La sauvegarde est dans la zone de texte : sélectionnez-la et copiez-la."); } });
+$("bk-restore").addEventListener("click",()=>{ try { const d=JSON.parse($("csv-text").value); if (d.app!=="gps-atelier") throw 0;
+    if (Array.isArray(d.points)) { points=d.points.map(norm); savePoints(); }
+    if (Array.isArray(d.zones)) { zonesList=d.zones; saveZones(); }
+    if (Array.isArray(d.passages)) { passages=d.passages; try{localStorage.setItem(PASS_KEY,JSON.stringify(passages));}catch(e){} applyPassages(); }
+    route=[]; renderAll(); drawZones(); drawPass(); fb("Sauvegarde restaurée."); } catch(e) { fb("Texte non reconnu : collez une sauvegarde copiée avec « Copier la sauvegarde »."); } });
+$("csv-reset").addEventListener("click",()=>{ points=PLAN_POINTS.map(toObj); try{localStorage.removeItem(LS_KEY);}catch(e){} selectedId=points[0].id; route=[]; renderAll(); fb("Points du plan rétablis."); });
+
+
+
+
+
+
+// ===================== MISE EN ÉVIDENCE (clignotement d'une zone / secteur / bâtiment) =====================
+let hl=null;
+function hull(P) { const p=[...P].sort((a,b)=>a.x-b.x||a.y-b.y); if (p.length<3) return p;
+  const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x), lo=[], up=[];
+  for (const q of p) { while (lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0) lo.pop(); lo.push(q); }
+  for (const q of p.slice().reverse()) { while (up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0) up.pop(); up.push(q); }
+  return lo.slice(0,-1).concat(up.slice(0,-1)); }
+function hlShape(h) {
+  if (!h) return null;
+  let z = h.kind==="zone" ? zonesList.find(q=>q.id===h.name) : zonesList.find(q=>fold(q.name)===fold(h.name) && (h.kind==="bat"?q.type==="bat":q.type==="secteur")) || zonesList.find(q=>fold(q.name)===fold(h.name));
+  if (z) return {poly:z.pts, dots:zonePoints(z), color:z.color, name:z.name};
+  const ps=points.filter(p=> h.kind==="bat" ? p.bat===h.name : p.zone===h.name);
+  if (!ps.length) return null;
+  return {poly:ps.length>=3?hull(ps):null, dots:ps, color:h.kind==="bat"?"#fbbf24":sectColor(h.name), name:h.name, pad:true};
+}
+function drawHL() {
+  const g=$("hl-l"), sh=hlShape(hl); if (!sh) { g.innerHTML=""; return; }
+  const k=K(), el=Date.now()-hl.t, blink=el<5500, cls=blink?`class="hlb" style="animation-delay:-${el}ms"`:"";
+  let h="";
+  if (sh.poly) { const pa=sh.poly.map(p=>`${p.x},${p.y}`).join(" ");
+    h+=`<polygon points="${pa}" fill="${sh.color}" fill-opacity=".28" stroke="${sh.color}" stroke-width="${sh.pad?90:6*k}" stroke-opacity="${sh.pad?0.28:1}" stroke-linejoin="round"/>`;
+    h+=`<polygon points="${pa}" fill="none" stroke="#fff" stroke-width="${2.5*k}" stroke-linejoin="round" stroke-dasharray="${10*k},${6*k}"/>`; }
+  h+=sh.dots.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="${14*k}" fill="${sh.color}" fill-opacity=".45" stroke="#fff" stroke-width="${2*k}"/>`).join("");
+  g.innerHTML=`<g ${cls}>${h}</g>`;
+  if (blink) { clearTimeout(drawHL._t); drawHL._t=setTimeout(drawHL, 5600-el); }
+}
+function highlight(kind, name, fit) {
+  hl={kind,name,t:Date.now()}; drawHL();
+  const sh=hlShape(hl); if (!sh) return;
+  if (fit) { const pts=(sh.poly||[]).concat(sh.dots); let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for (const p of pts) { x0=Math.min(x0,p.x); y0=Math.min(y0,p.y); x1=Math.max(x1,p.x); y1=Math.max(y1,p.y); }
+    const s=Math.max(0.9,Math.min(6,Math.min(W/((x1-x0)*1.4+700),H/((y1-y0)*1.4+500)))); animateTo(W/2-(x0+x1)/2*s, H/2-(y0+y1)/2*s, s); }
+}
+function clearHL() { hl=null; const g=document.getElementById("hl-l"); if (g) g.innerHTML=""; }
+
+// ===================== ZONES (bâtiments / secteurs) =====================
+let zPick=PALETTE[3], editingZoneId=null, zDelArm=false, downPos=null;
+
+function drawZones() {
+  const k=K();
+  $("zone-l").innerHTML=zonesList.map(z=>{ const sel=z.id===selZoneId, tl={x:Math.min(...z.pts.map(p=>p.x)), y:Math.min(...z.pts.map(p=>p.y))}, pa=z.pts.map(p=>`${p.x},${p.y}`).join(" ");
+    return `<g data-zone-id="${z.id}" style="cursor:pointer">
+      <polygon points="${pa}" fill="${z.color}" fill-opacity="${sel?0.16:0.045}" stroke="${z.color}" stroke-width="${(sel?3.5:2.2)*k}" stroke-opacity="${sel?1:0.85}" ${z.type==="bat"?`stroke-dasharray="${9*k},${5*k}"`:""} stroke-linejoin="round"/>
+      <g transform="translate(${tl.x} ${tl.y}) scale(${k})"><text x="10" y="22" font-size="14" font-weight="800" letter-spacing=".5" fill="${z.color}" paint-order="stroke" stroke="#0b1120" stroke-width="4" stroke-linejoin="round">${esc(z.name.toUpperCase())}</text></g></g>`; }).join("");
+  $("zone-l").style.display = disp.frames ? "" : "none";
+}
+function drawDraft() {
+  if (mode!=="zone" || !zoneDraft.length) { $("zdraft-l").innerHTML=""; return; }
+  const k=K(), pa=zoneDraft.map(p=>`${p.x},${p.y}`).join(" ");
+  $("zdraft-l").innerHTML=`<polyline points="${pa}${zoneDraft.length>2?` ${zoneDraft[0].x},${zoneDraft[0].y}`:""}" fill="#8b5cf6" fill-opacity=".15" stroke="#c4b5fd" stroke-width="${3*k}" stroke-dasharray="${6*k},${4*k}"/>`
+    + zoneDraft.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="${(i===0?7:5)*k}" fill="${i===0?"#fff":"#c4b5fd"}" stroke="#4c1d95" stroke-width="${2*k}"/>`).join("");
+}
+function zoneClick(p) {
+  if (zoneDraft.length>=3) { const f=zoneDraft[0]; if (Math.hypot(p.x-f.x,p.y-f.y) < 14*K()) { finishZone(); return; } }
+  zoneDraft.push({x:Math.round(p.x),y:Math.round(p.y)});
+  $("pick-text").textContent = zoneDraft.length<3 ? `Coin ${zoneDraft.length} posé : continuez (3 coins minimum)` : `${zoneDraft.length} coins : cliquez Terminer (ou le 1er point)`;
+  drawDraft();
+}
+function finishZone() {
+  if (zoneDraft.length<3) { $("pick-text").textContent="Il faut au moins 3 coins"; return; }
+  const pts=zoneDraft.slice();
+  if (reshapeId) { const z=zonesList.find(q=>q.id===reshapeId); if (z) z.pts=pts; saveZones(); const id=reshapeId; setMode(null); selectZone(id); return; }
+  setMode(null); openZoneModal(null, pts);
+}
+let draftPts=null;
+function renderZSw() { const cols=[...new Set([...PALETTE,zPick])];
+  $("zm-sw").innerHTML=cols.map(c=>`<button type="button" data-c="${c}" class="sw ${c===zPick?"on":""}" style="background:${c}"></button>`).join("")
+   + `<label class="sw flex items-center justify-center bg-slate-800 cursor-pointer text-slate-300 text-sm">+<input type="color" id="zm-col" value="${zPick}" class="sr-only"></label>`; }
+function openZoneModal(z, pts) {
+  editingZoneId=z?z.id:null; draftPts=pts||null; zDelArm=false;
+  $("zm-title").textContent=z?"Modifier la zone":"Nouvelle zone";
+  $("zm-name").value=z?z.name:""; document.querySelector(`[name=zm-type][value=${z?z.type:"bat"}]`).checked=true;
+  zPick=z?z.color:PALETTE[(zonesList.length+3)%PALETTE.length]; renderZSw();
+  $("zm-del").classList.toggle("hidden",!z); $("zm-del").textContent="Supprimer la zone (les emplacements restent)";
+  $("zone-modal").classList.remove("hidden"); setTimeout(()=>$("zm-name").focus(),50);
+}
+$("zm-sw").addEventListener("click",e=>{ const b=e.target.closest("[data-c]"); if (b) { zPick=b.dataset.c; renderZSw(); } });
+$("zm-sw").addEventListener("input",e=>{ if (e.target.id==="zm-col") { zPick=e.target.value; renderZSw(); } });
+document.querySelectorAll(".zm-close").forEach(b=>b.addEventListener("click",()=>$("zone-modal").classList.add("hidden")));
+$("zone-form").addEventListener("submit",e=>{ e.preventDefault();
+  const name=$("zm-name").value.trim(); if (!name) return; const type=document.querySelector("[name=zm-type]:checked").value;
+  let z;
+  if (editingZoneId) { z=zonesList.find(q=>q.id===editingZoneId); const old=z.name, oldType=z.type;
+    points.forEach(p=>{ if (oldType==="bat"&&p.bat===old) p.bat=type==="bat"?name:DEF_BAT; if (oldType==="secteur"&&p.zone===old) p.zone=type==="secteur"?name:p.zone; });
+    if (batFilter===old) batFilter=type==="bat"?name:"ALL"; if (zoneFilter===old) zoneFilter="ALL";
+    Object.assign(z,{name,type,color:zPick}); savePoints(); }
+  else { z={id:Date.now(), uid:newUid(), name, type, color:zPick, pts:draftPts}; zonesList.push(z);
+    // les emplacements déjà dans la zone en prennent le nom
+    points.forEach(p=>{ if (inPoly(p.x,p.y,z.pts)) { if (type==="bat") p.bat=name; else p.zone=name; } }); savePoints(); }
+  saveZones(); $("zone-modal").classList.add("hidden"); renderAll(); selectZone(z.id); });
+$("zm-del").addEventListener("click",()=>{ if (!zDelArm) { zDelArm=true; $("zm-del").textContent="Confirmer : supprimer la zone"; return; }
+  zonesList=zonesList.filter(q=>q.id!==editingZoneId); saveZones(); selZoneId=null; $("zone-modal").classList.add("hidden"); $("zone-card").classList.add("hidden"); renderAll(); });
+function fitZone(z) { let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; for (const p of z.pts) { x0=Math.min(x0,p.x); y0=Math.min(y0,p.y); x1=Math.max(x1,p.x); y1=Math.max(y1,p.y); }
+  const s=Math.max(0.9,Math.min(8,Math.min(W/((x1-x0)*1.5+200),H/((y1-y0)*1.5+200)))); animateTo(W/2-(x0+x1)/2*s, H/2-(y0+y1)/2*s, s); }
+function zonePoints(z) { return points.filter(p=> z.type==="bat" ? p.bat===z.name : p.zone===z.name); }
+function selectZone(id) {
+  selZoneId=id; if (id!=null) highlight("zone", id, false); const z=zonesList.find(q=>q.id===id); const card=$("zone-card");
+  if (!z) { card.classList.add("hidden"); drawZones(); return; }
+  card.style.borderColor=z.color; $("zc-type").textContent=z.type==="bat"?"Bâtiment":"Secteur"; $("zc-type").style.color=z.color;
+  $("zc-name").textContent=z.name; const n=zonePoints(z).length; $("zc-count").textContent=`${n} emplacement${n>1?"s":""}`;
+  $("zc-cols").innerHTML=PALETTE.concat(["#94a3b8","#ffffff"]).map(c=>`<button data-zc="${c}" class="w-7 h-7 rounded-full border-2 ${c===z.color?"border-white":"border-transparent"}" style="background:${c}"></button>`).join("")
+    + `<label class="w-7 h-7 rounded-full flex items-center justify-center bg-slate-800 cursor-pointer text-slate-300 text-sm" title="Autre couleur">+<input type="color" id="zc-col" value="${z.color}" class="sr-only"></label>`;
+  card.classList.remove("hidden"); drawZones();
+}
+function setZoneColor(c) { const z=zonesList.find(q=>q.id===selZoneId); if (!z) return; z.color=c;
+  if (z.type==="secteur") points.forEach(p=>{ if (p.zone===z.name) p.color=c; });
+  saveZones(); savePoints(); renderAll(); selectZone(z.id); }
+$("btn-zone").addEventListener("click",()=>{ $("zone-card").classList.add("hidden"); selZoneId=null; reshapeId=null; zoneDraft=[]; setMode(mode==="zone"?null:"zone"); });
+$("pick-done").addEventListener("click",finishZone);
+$("pick-undo").addEventListener("click",()=>{ zoneDraft.pop(); drawDraft(); });
+$("zc-close").addEventListener("click",()=>{ selectZone(null); clearHL(); });
+$("zc-cols").addEventListener("click",e=>{ const b=e.target.closest("[data-zc]"); if (b) setZoneColor(b.dataset.zc); });
+$("zc-cols").addEventListener("change",e=>{ if (e.target.id==="zc-col") setZoneColor(e.target.value); });
+$("zc-add").addEventListener("click",()=>{ setMode("add"); $("pick-text").textContent=`Cliquez dans ${$("zc-name").textContent} à l'endroit de l'emplacement`; });
+$("zc-edit").addEventListener("click",()=>{ const z=zonesList.find(q=>q.id===selZoneId); if (z) openZoneModal(z); });
+$("zc-shape").addEventListener("click",()=>{ const id=selZoneId; zoneDraft=[]; setMode("zone"); reshapeId=id; $("pick-text").textContent="Redessinez les coins de la zone, puis Terminer"; });
+$("zc-list").addEventListener("click",()=>{ const z=zonesList.find(q=>q.id===selZoneId); if (!z) return;
+  if (z.type==="bat") { batFilter=z.name; zoneFilter="ALL"; } else { zoneFilter=z.name; batFilter="ALL"; } renderAll(); highlight("zone", z.id, true); });
+// clic sur une zone (sans avoir fait glisser le plan)
+vp.addEventListener("mousedown",e=>{ downPos={x:e.clientX,y:e.clientY}; },true);
+vp.addEventListener("touchstart",e=>{ if (e.touches.length===1) downPos={x:e.touches[0].clientX,y:e.touches[0].clientY}; },{capture:true,passive:true});
+$("zone-l").addEventListener("click",e=>{ if (mode) return; if (downPos && Math.hypot(e.clientX-downPos.x,e.clientY-downPos.y)>6) return;
+  const g=e.target.closest("[data-zone-id]"); if (g) selectZone(+g.dataset.zoneId); });
+
+// Passages : affichage + boutons
+function drawPass() {
+  const k=K(); $("ps-n").textContent=passages.length;
+  if (!$("ps-show").checked) { $("pass-l").innerHTML=""; return; }
+  let h=passages.map(([a,b])=>`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#22d3ee" stroke-width="${4*k}" stroke-dasharray="${5*k},${4*k}" opacity=".9"/><circle cx="${a.x}" cy="${a.y}" r="${4*k}" fill="#22d3ee"/><circle cx="${b.x}" cy="${b.y}" r="${4*k}" fill="#22d3ee"/>`).join("");
+  if (passStart) h+=`<circle cx="${passStart.x}" cy="${passStart.y}" r="${6*k}" fill="none" stroke="#22d3ee" stroke-width="${2.5*k}"/>`;
+  $("pass-l").innerHTML=h;
+}
+$("ps-add").addEventListener("click",()=>{ passStart=null; setMode("pass"); });
+$("ps-clear").addEventListener("click",()=>{ passages=[]; try{localStorage.setItem(PASS_KEY,"[]");}catch(e){} applyPassages(); route=[]; renderAll(); drawPass(); });
+$("ps-show").addEventListener("change",drawPass);
+drawPass();
+
+// ===================== 7b. AFFICHAGE (lisibilité) =====================
+const DISP_KEY="gps-atelier-affichage-v2";
+let disp={pl:1, ps:1.2, lbAll:false, style:"sobre", frames:true};
+try { const d=JSON.parse(localStorage.getItem(DISP_KEY)||"null"); if (d) disp={...disp,...d}; } catch(e) {}
+function applyDisp() {
+  $("plan-img").setAttribute("opacity",disp.pl); svg.style.setProperty("--ps",disp.ps);
+  const href = disp.style==="detail" ? PKG.img.detail : PKG.img.sobre;
+  if ($("plan-img").getAttribute("href")!==href) $("plan-img").setAttribute("href",href);
+  document.querySelectorAll("[data-style]").forEach(b=>{ const on=b.dataset.style===disp.style; b.classList.toggle("bg-violet-600",on); b.classList.toggle("text-white",on); b.classList.toggle("text-slate-300",!on); });
+  $("fr-on").checked=disp.frames; if (typeof drawZones==="function") drawZones();
+  $("pl-op").value=disp.pl; $("pt-sz").value=disp.ps; $("lb-all").checked=disp.lbAll;
+  try { localStorage.setItem(DISP_KEY,JSON.stringify(disp)); } catch(e) {}
+}
+document.querySelectorAll("[data-style]").forEach(b=>b.addEventListener("click",()=>{ disp.style=b.dataset.style; applyDisp(); }));
+$("fr-on").addEventListener("change",e=>{ disp.frames=e.target.checked; applyDisp(); });
+let zrArm=false;
+$("zones-reset").addEventListener("click",()=>{ if (!zrArm) { zrArm=true; $("zones-reset").textContent="Confirmer : vos zones seront remplacées"; return; }
+  zrArm=false; $("zones-reset").textContent="Remettre les zones de départ"; zonesList=JSON.parse(JSON.stringify(DEFAULT_ZONES)); saveZones(); selZoneId=null; $("zone-card").classList.add("hidden"); renderAll(); drawZones(); });
+$("pl-op").addEventListener("input",e=>{ disp.pl=+e.target.value; applyDisp(); });
+$("pt-sz").addEventListener("input",e=>{ disp.ps=+e.target.value; applyDisp(); });
+$("lb-all").addEventListener("change",e=>{ disp.lbAll=e.target.checked; applyDisp(); showLabels=disp.lbAll||T.s>=2.4; renderPoints(filtered()); });
+applyDisp(); showLabels=disp.lbAll||T.s>=2.4;
+
+// ===================== 8. CALQUE PLAN STRUCTURE BÂTIMENT =====================
+// Calque structure : image du document, calage par défaut fourni par le document.
+const OV_DEF = {x:-928, y:-968, s:2.75, r:0, fx:1, fy:1, op:0.55, on:false, color:null, ...(PKG.ov_def||{})};
+const OV_KEY = "gps-atelier-calque-v2";
+let ov = {...OV_DEF};
+try { const o=JSON.parse(localStorage.getItem(OV_KEY)||"null"); if (o && typeof o.s==="number") ov={...OV_DEF,...o}; } catch(e) {}
+const saveOv = () => { try { localStorage.setItem(OV_KEY, JSON.stringify(ov)); } catch(e) {} };
+function applyOv() {
+  $("ov-g").setAttribute("transform",`translate(${ov.x} ${ov.y}) rotate(${ov.r}) scale(${ov.s*ov.fx} ${ov.s*ov.fy})`);
+  $("ov-g").style.display = ov.on ? "" : "none";
+  $("ov-img").setAttribute("opacity", ov.op);
+  $("ov-on").checked = ov.on; $("ov-op").value = ov.op;
+  if (ov.color) { $("ovflood").setAttribute("flood-color",ov.color); $("ov-img").setAttribute("filter","url(#ovtint)"); } else $("ov-img").removeAttribute("filter");
+  const OVC=[null,"#ffffff","#22d3ee","#facc15","#4ade80","#f87171"];
+  $("ov-cols").innerHTML=OVC.map(c=>`<button data-oc="${c||""}" class="w-6 h-6 rounded-full border-2 ${ (ov.color||null)===c?"border-white":"border-slate-600"}" style="background:${c||"linear-gradient(135deg,#f5d0fe,#ff78c8)"}" title="${c||"Rose (d'origine)"}"></button>`).join("");
+}
+// plan -> image locale, et image locale -> plan
+const ovToLocal = p => { const a=-ov.r*Math.PI/180, dx=p.x-ov.x, dy=p.y-ov.y;
+  const qx=(dx*Math.cos(a)-dy*Math.sin(a))/ov.s, qy=(dx*Math.sin(a)+dy*Math.cos(a))/ov.s; return {x:qx*ov.fx, y:qy*ov.fy}; };
+const ovToPlan = q => { const a=ov.r*Math.PI/180, lx=q.x*ov.fx*ov.s, ly=q.y*ov.fy*ov.s;
+  return {x:ov.x+lx*Math.cos(a)-ly*Math.sin(a), y:ov.y+lx*Math.sin(a)+ly*Math.cos(a)}; };
+const ovFb = m => { $("ov-fb").textContent=m; $("ov-fb").classList.remove("hidden"); };
+function drawCal() {
+  const k=K(); let h="";
+  cal.forEach((c,i)=>{ const pa=c.a?ovToPlan(c.a):null;
+    if (pa) h+=`<g transform="translate(${pa.x} ${pa.y}) scale(${k})"><circle r="7" fill="#e879f9" stroke="#fff" stroke-width="2"/><text y="-11" fill="#f5d0fe" font-size="10" font-weight="bold" text-anchor="middle">${i+1}</text></g>`;
+    if (c.b) h+=`<g transform="translate(${c.b.x} ${c.b.y}) scale(${k})"><circle r="7" fill="none" stroke="#22d3ee" stroke-width="3"/><text y="-11" fill="#a5f3fc" font-size="10" font-weight="bold" text-anchor="middle">${i+1}</text></g>`;
+    if (pa && c.b) h+=`<line x1="${pa.x}" y1="${pa.y}" x2="${c.b.x}" y2="${c.b.y}" stroke="#e879f9" stroke-width="${2*k}" stroke-dasharray="${6*k},${4*k}"/>`; });
+  $("cal-l").innerHTML=h;
+}
+function calStepText() {
+  const n=cal.length, last=cal[n-1];
+  if (!last || (last.a && last.b)) return `Point ${n+1} : cliquez sur le plan ROSE (bâtiment)`;
+  return `Point ${n} : cliquez le même endroit sur le plan d'implantation`;
+}
+function solveCal() {
+  const A1={x:cal[0].a.x*ov.fx, y:cal[0].a.y*ov.fy}, A2={x:cal[1].a.x*ov.fx, y:cal[1].a.y*ov.fy}, B1=cal[0].b, B2=cal[1].b;
+  const va={x:A2.x-A1.x,y:A2.y-A1.y}, vb={x:B2.x-B1.x,y:B2.y-B1.y}, la=Math.hypot(va.x,va.y), lb=Math.hypot(vb.x,vb.y);
+  if (la<1||lb<1) { ovFb("Points trop proches, recommencez."); return; }
+  ov.s = lb/la; ov.r = (Math.atan2(vb.y,vb.x)-Math.atan2(va.y,va.x))*180/Math.PI;
+  const a=ov.r*Math.PI/180;
+  ov.x = B1.x-(A1.x*Math.cos(a)-A1.y*Math.sin(a))*ov.s; ov.y = B1.y-(A1.x*Math.sin(a)+A1.y*Math.cos(a))*ov.s;
+  saveOv(); applyOv(); ovFb("Calage fait. Ajustez avec les flèches si besoin.");
+}
+function calClick(p) {
+  const last=cal[cal.length-1];
+  if (!last || (last.a && last.b)) cal.push({a:ovToLocal(p)}); else last.b=p;
+  if (cal.length===2 && cal[1].b) { solveCal(); cal=[]; setMode(null); drawCal(); return; }
+  $("pick-text").textContent=calStepText(); drawCal();
+}
+$("ov-cols").addEventListener("click",e=>{ const b=e.target.closest("[data-oc]"); if (!b) return; ov.color=b.dataset.oc||null; saveOv(); applyOv(); });
+$("ov-btn").addEventListener("click",()=>$("ov-panel").classList.toggle("hidden"));
+$("ov-on").addEventListener("change",e=>{ ov.on=e.target.checked; saveOv(); applyOv(); });
+$("ov-op").addEventListener("input",e=>{ ov.op=+e.target.value; saveOv(); applyOv(); });
+$("ov-cal").addEventListener("click",()=>{ ov.on=true; if (ov.op>0.8) ov.op=0.6; applyOv(); cal=[]; setMode("cal"); $("pick-text").textContent=calStepText(); drawCal(); });
+document.querySelectorAll(".ovb").forEach(b=>b.addEventListener("click",()=>{
+  const step=40/T.s, c=ovToPlan({x:2021,y:927});   // centre de l'image : pivot pour zoom/rotation
+  const pivot=(fn)=>{ const before=ovToLocal(c); fn(); const after=ovToPlan(before); ov.x+=c.x-after.x; ov.y+=c.y-after.y; };
+  switch (b.dataset.ov) {
+    case "up": ov.y-=step; break; case "down": ov.y+=step; break; case "left": ov.x-=step; break; case "right": ov.x+=step; break;
+    case "big": pivot(()=>ov.s*=1.02); break; case "small": pivot(()=>ov.s/=1.02); break;
+    case "rl": pivot(()=>ov.r-=0.5); break; case "rr": pivot(()=>ov.r+=0.5); break;
+    case "fx": pivot(()=>ov.fx*=-1); break; case "fy": pivot(()=>ov.fy*=-1); break; }
+  saveOv(); applyOv(); drawCal(); }));
+$("ov-reset").addEventListener("click",()=>{ ov={...OV_DEF}; saveOv(); applyOv(); ovFb("Position de départ rétablie."); });
+$("ov-copy").addEventListener("click",async()=>{ const t=JSON.stringify({x:+ov.x.toFixed(1),y:+ov.y.toFixed(1),s:+ov.s.toFixed(5),r:+ov.r.toFixed(3),fx:ov.fx,fy:ov.fy});
+  try { await navigator.clipboard.writeText(t); ovFb("Calage copié : "+t); } catch(e) { ovFb("Calage : "+t); } });
+applyOv();
+
+{ const done=()=>{ const l=$("loading"); if (l) l.remove(); }; const im=new Image(); im.onload=done; im.onerror=()=>{ const l=$("loading"); if (l) l.textContent="Plan illisible dans ce document"; }; im.src=PKG.img.sobre; }
+window.__gpsState = () => ({points, zones:zonesList, passages, ov});
+apply(); renderAll(); fitRoute();
+}
+</script>
+<script>
+__BOOT__
+</script>
+</body>
+</html>

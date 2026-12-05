@@ -1,7 +1,7 @@
 // ===================== DÉMARRAGE : document du plan (import / export / sauvegarde) =====================
 // Le plan n'est jamais dans le code : il vient d'un « document » (.gpsatelier) importé sur ce PC.
 const EMBEDDED_PKG = __EMBEDDED__;
-const LSK = {points:"gps-atelier-points-v2", zones:"gps-atelier-zones-v1", passages:"gps-atelier-passages-v1", ov:"gps-atelier-calque-v2"};
+const LSK = {points:"gps-atelier-points-v2", zones:"gps-atelier-zones-v1", passages:"gps-atelier-passages-v1", blocks:"gps-atelier-blocages-v1", mroutes:"gps-atelier-trajets-v1", ov:"gps-atelier-calque-v2"};
 const $b = id => document.getElementById(id);
 const idb = {
   db: null,
@@ -59,6 +59,11 @@ function applyData(d, mode) {
   if (Array.isArray(d.passages)) { const l = lsGet(LSK.passages);
     if (rep || !Array.isArray(l)) lsSet(LSK.passages, d.passages);
     else { const seen = new Set(l.map(p => JSON.stringify(p))); lsSet(LSK.passages, l.concat(d.passages.filter(p => !seen.has(JSON.stringify(p))))); } }
+  if (Array.isArray(d.blocks)) { const l = lsGet(LSK.blocks);
+    if (rep || !Array.isArray(l)) lsSet(LSK.blocks, d.blocks);
+    else { const seen = new Set(l.map(p => JSON.stringify(p))); lsSet(LSK.blocks, l.concat(d.blocks.filter(p => !seen.has(JSON.stringify(p))))); } }
+  if (d.mroutes && typeof d.mroutes === "object" && !Array.isArray(d.mroutes)) { const l = lsGet(LSK.mroutes);
+    lsSet(LSK.mroutes, rep || !l || typeof l !== "object" ? d.mroutes : {...l, ...d.mroutes}); }
   if (d.ov && (rep || !lsGet(LSK.ov))) lsSet(LSK.ov, d.ov);
 }
 async function importDoc(file) {
@@ -83,7 +88,7 @@ async function importDoc(file) {
   } catch (e) { docFb("Impossible d'enregistrer sur ce PC (stockage du navigateur bloqué ?).", true); }
 }
 async function currentBase() { let b = null; try { b = await idb.get("base"); } catch (e) {} return b || EMBEDDED_PKG; }
-function currentData() { return window.__gpsState ? window.__gpsState() : {points: lsGet(LSK.points) || [], zones: lsGet(LSK.zones) || [], passages: lsGet(LSK.passages) || [], ov: lsGet(LSK.ov)}; }
+function currentData() { return window.__gpsState ? window.__gpsState() : {points: lsGet(LSK.points) || [], zones: lsGet(LSK.zones) || [], passages: lsGet(LSK.passages) || [], blocks: lsGet(LSK.blocks) || [], mroutes: lsGet(LSK.mroutes) || {}, ov: lsGet(LSK.ov)}; }
 async function exportDoc(withPlan, readonly) {
   const base = await currentBase();
   if (!base) { docFb("Aucun plan chargé sur ce PC.", true); return; }

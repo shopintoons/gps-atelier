@@ -47,7 +47,7 @@ body.ro .edit-only{display:none!important}
       <div class="min-w-0">
         <h1 class="font-bold text-base text-white whitespace-nowrap">GPS Atelier</h1>
         <p id="app-sub" class="text-[11px] text-slate-400 truncate">Aucun plan chargé</p>
-        <span id="ro-badge" class="hidden mt-0.5 inline-block px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold uppercase tracking-wide">Lecture seule</span>
+        <span id="ro-badge" class="hidden mt-0.5 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold uppercase tracking-wide">Lecture seule</span>
       </div>
     </div>
     <div class="flex gap-1.5 shrink-0">
@@ -136,7 +136,12 @@ body.ro .edit-only{display:none!important}
       <button id="ps-add" class="flex-1 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white font-semibold">Ajouter un passage</button>
       <button id="ps-clear" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Effacer (<span id="ps-n">0</span>)</button>
     </div>
-    <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="ps-show" checked class="accent-cyan-500 w-4 h-4"> Montrer les passages sur le plan</label>
+    <p class="edit-only text-slate-400 leading-snug">Si un chemin passe là où c'est interdit, bloquez : 2 clics pour tracer un mur.</p>
+    <div class="edit-only flex gap-1.5">
+      <button id="bk-add" class="flex-1 py-2 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-semibold">Bloquer un passage</button>
+      <button id="bk-clear" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Effacer (<span id="bk-n">0</span>)</button>
+    </div>
+    <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" id="ps-show" checked class="accent-cyan-500 w-4 h-4"> Montrer passages et blocages sur le plan</label>
     <div class="border-t border-slate-800 pt-3 flex items-center justify-between">
       <span class="font-bold text-sm text-white">Plan structure bâtiment</span>
       <label class="flex items-center gap-1.5 text-slate-300"><input type="checkbox" id="ov-on" checked class="accent-fuchsia-500 w-4 h-4"> Afficher</label>
@@ -216,6 +221,10 @@ body.ro .edit-only{display:none!important}
         <div id="n-mode" class="text-[11px] text-cyan-300/80 uppercase tracking-wider font-semibold">Trajet par les allées</div>
         <div class="text-sm font-bold text-white flex items-center gap-2"><span id="n-dist"></span><span class="text-slate-500">•</span><span id="n-time" class="text-cyan-300"></span></div>
       </div>
+    </div>
+    <div class="edit-only mt-2 flex items-center gap-2 text-xs">
+      <button id="n-mr" class="flex-1 py-2 px-3 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-semibold">✎ Tracer le trajet à la main</button>
+      <button id="n-mr-del" class="hidden py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Supprimer le tracé</button>
     </div>
     <div class="mt-3 flex items-center gap-2 text-xs">
       <button id="n-fit" class="flex-1 py-2 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">Voir tout le trajet</button>
@@ -364,7 +373,7 @@ function startApp(PKG) {
 // ===================== 1. DONNÉES =====================
 const W = PKG.W, H = PKG.H;
 const RO = !!PKG.readonly;   // mode lecture : on consulte, on ne modifie rien
-if (RO) { document.body.classList.add("ro"); document.getElementById("ro-badge").classList.remove("hidden"); }
+if (RO) { document.body.classList.add("ro"); document.getElementById("ro-badge").classList.remove("hidden"); document.getElementById("ro-badge").classList.add("inline-block"); }
 document.getElementById("app-sub").textContent = PKG.title || "Plan chargé";
 { const sv=document.getElementById("svg"); sv.setAttribute("viewBox",`0 0 ${W} ${H}`);
   const pi=document.getElementById("plan-img"); pi.setAttribute("width",W); pi.setAttribute("height",H);
@@ -464,11 +473,20 @@ const dirField = new Uint8Array(GW*GH);   // 0 = libre, 1..4 = sens, 5 = croisem
 // Passages ajoutés à la main (traversées de ligne, portes…)
 const PASS_KEY="gps-atelier-passages-v1";
 let passages=[]; try { const v=JSON.parse(localStorage.getItem(PASS_KEY)||"[]"); if (Array.isArray(v)) passages=v; } catch(e) {}
+const BLOCK_KEY="gps-atelier-blocages-v1", MR_KEY="gps-atelier-trajets-v1";
+let blocks=[]; try { const v=JSON.parse(localStorage.getItem(BLOCK_KEY)||"[]"); if (Array.isArray(v)) blocks=v; } catch(e) {}
+let mroutes={}; try { const v=JSON.parse(localStorage.getItem(MR_KEY)||"{}"); if (v && typeof v==="object" && !Array.isArray(v)) mroutes=v; } catch(e) {}
+const saveBlocks=()=>{ if (RO) return; try { localStorage.setItem(BLOCK_KEY,JSON.stringify(blocks)); } catch(e) {} };
+const saveMR=()=>{ if (RO) return; try { localStorage.setItem(MR_KEY,JSON.stringify(mroutes)); } catch(e) {} };
 function applyPassages() {
   walk.set(walk0);
   for (const [a,b] of passages) { const L=Math.hypot(b.x-a.x,b.y-a.y), n=Math.max(1,Math.ceil(L/(CELL*0.5)));
     for (let k=0;k<=n;k++) { const cx=Math.floor((a.x+(b.x-a.x)*k/n)/CELL), cy=Math.floor((a.y+(b.y-a.y)*k/n)/CELL);
       for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) { const x=cx+dx,y=cy+dy; if (x>=0&&y>=0&&x<GW&&y<GH) walk[y*GW+x]=1; } } }
+  // Blocages : un mur infranchissable le long du trait (environ 1,5 m d'épaisseur)
+  for (const [a,b] of blocks) { const L=Math.hypot(b.x-a.x,b.y-a.y), n=Math.max(1,Math.ceil(L/(CELL*0.5)));
+    for (let k=0;k<=n;k++) { const cx=Math.floor((a.x+(b.x-a.x)*k/n)/CELL), cy=Math.floor((a.y+(b.y-a.y)*k/n)/CELL);
+      for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) { const x=cx+dx,y=cy+dy; if (x>=0&&y>=0&&x<GW&&y<GH) walk[y*GW+x]=0; } } }
   computeDist();
 }
 applyPassages();
@@ -545,7 +563,7 @@ function setTravel(m) {
 let batFilter="ALL", showLabels=false, editingId=null, query="", zoneFilter="ALL", selectedId=(points.find(p=>p.adresse===PKG.default_target)||points[0]||{}).id ?? null;
 const LM0=PKG.default_start&&LANDMARKS[PKG.default_start]?PKG.default_start:Object.keys(LANDMARKS)[0];
 let user=LM0?{...LANDMARKS[LM0]}:null, mode=null, route=[], cal=[];
-let lastOv=true, zoneDraft=[], reshapeId=null, selZoneId=null, passStart=null, moveId=null, T={x:0,y:0,s:1}, drag=false, dragStart={x:0,y:0}, anim=null, pendingAdd=null;
+let manualDraft=[], blockStart=null, lastOv=true, zoneDraft=[], reshapeId=null, selZoneId=null, passStart=null, moveId=null, T={x:0,y:0,s:1}, drag=false, dragStart={x:0,y:0}, anim=null, pendingAdd=null;
 const $=id=>document.getElementById(id);
 const svg=$("svg"), tg=$("tg"), vp=$("vp");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -613,7 +631,10 @@ function drawRoute() {
   const t=findT(selectedId), nav=$("nav");
   if (!user||!t) { $("route-l").innerHTML=""; nav.classList.add("hidden"); route=[]; return; }
   if (!route.length) {
-    route = computeRoute(user,t) || [];
+    const mr = mroutes[tKey(t)];
+    if (mr && mr.length) { const head = computeRoute(user, mr[0]) || [{x:user.x,y:user.y}, mr[0]];
+      route = head.concat(mr.slice(1).map(p=>({x:p.x,y:p.y})), [{x:t.x,y:t.y}]); }
+    else route = computeRoute(user,t) || [];
     let px=0; for (let i=1;i<route.length;i++) px+=Math.hypot(route[i].x-route[i-1].x,route[i].y-route[i-1].y);
     const m=Math.max(2,Math.round(px*M_PER_PX)), sec=Math.max(5,Math.round(m/SPEED[travel]));
     const how = travel==="engin" ? "en engin" : "à pied";
@@ -622,6 +643,8 @@ function drawRoute() {
     $("n-time").textContent = route.length ? (sec>=60?`~${Math.floor(sec/60)} min ${sec%60}s ${how}`:`~${sec} sec ${how}`) : "";
     $("n-mode").textContent = travel==="engin" ? (lastWrongWay>2 ? "Engin · attention : passage à contresens obligatoire sur une partie" : "Engin · sens de circulation au sol respecté") : "Piéton · chemin le plus court";
     $("n-mode").className = "text-[11px] font-semibold uppercase tracking-wider " + (travel==="engin" ? (lastWrongWay>2?"text-rose-300":"text-orange-300") : "text-emerald-300");
+    if (mr && mr.length) { $("n-mode").textContent = "Trajet tracé à la main"; $("n-mode").className = "text-[11px] font-semibold uppercase tracking-wider text-sky-300"; }
+    $("n-mr-del").classList.toggle("hidden", !(mr && mr.length));
     nav.classList.remove("hidden");
   }
   if (route.length<2) { $("route-l").innerHTML=""; return; }
@@ -704,15 +727,25 @@ function setMode(m) {
   if (m!=="cal") { cal=[]; const l=document.getElementById("cal-l"); if (l) l.innerHTML=""; }
   if (m!=="pass") passStart=null;
   if (m!=="zone") { zoneDraft=[]; reshapeId=null; const l=document.getElementById("zdraft-l"); if (l) l.innerHTML=""; }
-  $("pick-done").classList.toggle("hidden",m!=="zone"); $("pick-undo").classList.toggle("hidden",m!=="zone");
+  if (m!=="manual") { manualDraft=[]; }
+  if (m!=="block") blockStart=null;
+  const multi = m==="zone"||m==="manual";
+  $("pick-done").classList.toggle("hidden",!multi); $("pick-undo").classList.toggle("hidden",!multi);
+  $("pick-banner").classList.toggle("bg-sky-700",m==="manual"); $("pick-banner").classList.toggle("bg-rose-700",m==="block");
   $("pick-banner").classList.toggle("bg-violet-600",m==="zone");
-  $("pick-text").textContent = m==="zone" ? "Cliquez les coins de la zone, puis Terminer" : m==="pass" ? "Passage : cliquez le 1er côté" : m==="add" ? "Cliquez sur le plan à l'endroit de l'emplacement à ajouter" : m==="move" ? "Cliquez sur le plan la nouvelle position de l'emplacement" : "Cliquez sur le plan à l'endroit où vous êtes";
+  $("pick-text").textContent = m==="manual" ? "Cliquez les points du trajet, dans l'ordre, jusqu'à la cible, puis Terminer" : m==="block" ? "Blocage : cliquez le début du mur" : m==="zone" ? "Cliquez les coins de la zone, puis Terminer" : m==="pass" ? "Passage : cliquez le 1er côté" : m==="add" ? "Cliquez sur le plan à l'endroit de l'emplacement à ajouter" : m==="move" ? "Cliquez sur le plan la nouvelle position de l'emplacement" : "Cliquez sur le plan à l'endroit où vous êtes";
   $("btn-loc-text").textContent = m==="user" ? "Cliquez sur le plan…" : "Indiquer où je suis";
 }
+let lastPickTs=0;
 function planClick(clX, clY) {
-  const p=toPlan(clX,clY);
+  const p=toPlan(clX,clY); if (mode) lastPickTs=Date.now();
   if (mode==="cal") { calClick(p); return true; }
   if (mode==="zone") { zoneClick(p); return true; }
+  if (mode==="manual") { manualDraft.push({x:Math.round(p.x),y:Math.round(p.y)}); $("pick-text").textContent=`${manualDraft.length} point${manualDraft.length>1?"s":""} : continuez, puis Terminer`; drawDraft(); return true; }
+  if (mode==="block") { if (!blockStart) { blockStart=p; $("pick-text").textContent="Blocage : cliquez la fin du mur"; drawPass(); }
+    else { blocks.push([{x:Math.round(blockStart.x),y:Math.round(blockStart.y)},{x:Math.round(p.x),y:Math.round(p.y)}]); blockStart=null;
+      saveBlocks(); applyPassages(); setMode(null); route=[]; renderAll(); drawPass(); }
+    return true; }
   if (mode==="pass") { if (!passStart) { passStart=p; $("pick-text").textContent="Passage : cliquez le 2e côté"; drawPass(); }
     else { passages.push([{x:Math.round(passStart.x),y:Math.round(passStart.y)},{x:Math.round(p.x),y:Math.round(p.y)}]); passStart=null;
       try{localStorage.setItem(PASS_KEY,JSON.stringify(passages));}catch(e){} applyPassages(); setMode(null); route=[]; renderAll(); drawPass(); }
@@ -734,7 +767,7 @@ $("btn-add").addEventListener("click",()=>setMode(mode==="add"?null:"add"));
 $("pick-cancel").addEventListener("click",()=>setMode(null));
 $("chips").addEventListener("click",e=>{ const b=e.target.closest("[data-zone]"); if (b) { zoneFilter=b.dataset.zone; renderAll(); if (zoneFilter==="ALL") clearHL(); else highlight("secteur", zoneFilter, true); } });
 $("list").addEventListener("click",e=>{ const b=e.target.closest("[data-id]"); if (b) select(+b.dataset.id); });
-$("pts-l").addEventListener("click",e=>{ if (mode) return; const g=e.target.closest("[data-id]"); if (g) select(+g.dataset.id); });
+$("pts-l").addEventListener("click",e=>{ if (mode || Date.now()-lastPickTs<600) return; const g=e.target.closest("[data-id]"); if (g) select(+g.dataset.id); });
 $("search").addEventListener("input",e=>{ query=e.target.value; if (query.trim()) { zoneFilter="ALL"; batFilter="ALL"; } $("clear").classList.toggle("hidden",!query); renderAll();
   const f=filtered(); if (f.length===1 && query.trim().length>=2 && f[0].id!==selectedId) select(f[0].id); });
 $("clear").addEventListener("click",()=>{ query=""; $("search").value=""; $("clear").classList.add("hidden"); renderAll(); });
@@ -826,12 +859,15 @@ $("csv-file").addEventListener("change",e=>{ const f=e.target.files[0]; if (!f) 
 $("csv-paste").addEventListener("click",()=>importCSV($("csv-text").value));
 $("csv-copy").addEventListener("click",async()=>{ const t="adresse;secteur;batiment;designation;x;y;couleur\n"+points.map(p=>[p.adresse,p.zone,p.bat,p.designation,p.x,p.y,p.color].join(";")).join("\n");
   $("csv-text").value=t; try { await navigator.clipboard.writeText(t); fb("CSV copié dans le presse-papiers."); } catch(e) { fb("Le CSV est dans la zone de texte : sélectionnez-le et copiez-le."); } });
-$("bk-copy").addEventListener("click",async()=>{ const t=JSON.stringify({app:"gps-atelier",v:1,points,zones:zonesList,passages});
+$("bk-copy").addEventListener("click",async()=>{ const t=JSON.stringify({app:"gps-atelier",v:1,points,zones:zonesList,passages,blocks,mroutes});
   $("csv-text").value=t; try { await navigator.clipboard.writeText(t); fb("Sauvegarde copiée dans le presse-papiers."); } catch(e) { fb("La sauvegarde est dans la zone de texte : sélectionnez-la et copiez-la."); } });
 $("bk-restore").addEventListener("click",()=>{ try { const d=JSON.parse($("csv-text").value); if (d.app!=="gps-atelier") throw 0;
     if (Array.isArray(d.points)) { points=d.points.map(norm); savePoints(); }
     if (Array.isArray(d.zones)) { zonesList=d.zones; saveZones(); }
-    if (Array.isArray(d.passages)) { passages=d.passages; try{localStorage.setItem(PASS_KEY,JSON.stringify(passages));}catch(e){} applyPassages(); }
+    if (Array.isArray(d.passages)) { passages=d.passages; try{localStorage.setItem(PASS_KEY,JSON.stringify(passages));}catch(e){} }
+    if (Array.isArray(d.blocks)) { blocks=d.blocks; saveBlocks(); }
+    if (d.mroutes && typeof d.mroutes==="object") { mroutes=d.mroutes; saveMR(); }
+    applyPassages();
     route=[]; renderAll(); drawZones(); drawPass(); fb("Sauvegarde restaurée."); } catch(e) { fb("Texte non reconnu : collez une sauvegarde copiée avec « Copier la sauvegarde »."); } });
 $("csv-reset").addEventListener("click",()=>{ points=PLAN_POINTS.map(toObj); try{localStorage.removeItem(LS_KEY);}catch(e){} selectedId=points[0].id; route=[]; renderAll(); fb("Points du plan rétablis."); });
 
@@ -887,6 +923,11 @@ function drawZones() {
   $("zone-l").style.display = disp.frames ? "" : "none";
 }
 function drawDraft() {
+  if (mode==="manual") { const k=K(), t=findT(selectedId), pts=(user?[user]:[]).concat(manualDraft);
+    let h = pts.length>1 ? `<polyline points="${pts.map(p=>`${p.x},${p.y}`).join(" ")}" fill="none" stroke="#7dd3fc" stroke-width="${4*k}" stroke-linejoin="round" stroke-linecap="round"/>` : "";
+    const last=pts[pts.length-1]; if (t && last) h+=`<line x1="${last.x}" y1="${last.y}" x2="${t.x}" y2="${t.y}" stroke="#7dd3fc" stroke-width="${2.5*k}" stroke-dasharray="${6*k},${5*k}" opacity=".7"/>`;
+    h+=manualDraft.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="${5*k}" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="${2*k}"/>`).join("");
+    $("zdraft-l").innerHTML=h; return; }
   if (mode!=="zone" || !zoneDraft.length) { $("zdraft-l").innerHTML=""; return; }
   const k=K(), pa=zoneDraft.map(p=>`${p.x},${p.y}`).join(" ");
   $("zdraft-l").innerHTML=`<polyline points="${pa}${zoneDraft.length>2?` ${zoneDraft[0].x},${zoneDraft[0].y}`:""}" fill="#8b5cf6" fill-opacity=".15" stroke="#c4b5fd" stroke-width="${3*k}" stroke-dasharray="${6*k},${4*k}"/>`
@@ -949,8 +990,18 @@ function setZoneColor(c) { const z=zonesList.find(q=>q.id===selZoneId); if (!z) 
   if (z.type==="secteur") points.forEach(p=>{ if (p.zone===z.name) p.color=c; });
   saveZones(); savePoints(); renderAll(); selectZone(z.id); }
 $("btn-zone").addEventListener("click",()=>{ $("zone-card").classList.add("hidden"); selZoneId=null; reshapeId=null; zoneDraft=[]; setMode(mode==="zone"?null:"zone"); });
-$("pick-done").addEventListener("click",finishZone);
-$("pick-undo").addEventListener("click",()=>{ zoneDraft.pop(); drawDraft(); });
+$("pick-done").addEventListener("click",()=>{ if (mode==="manual") finishManual(); else finishZone(); });
+$("pick-undo").addEventListener("click",()=>{ if (mode==="manual") manualDraft.pop(); else zoneDraft.pop(); drawDraft(); });
+// Trajets tracés à la main : l'appli va jusqu'au 1er point tracé, puis suit le tracé jusqu'à la cible
+function tKey(t) { if (!t) return ""; if (!t.virtual) return "p:"+t.uid; if (t.group) return "g:"+t.group+":"+t.adresse;
+  const z=zonesList.find(q=>q.id===-t.id); return "z:"+(z?z.uid:t.adresse); }
+function finishManual() {
+  const t=findT(selectedId); if (!t) { setMode(null); return; }
+  if (!manualDraft.length) { $("pick-text").textContent="Cliquez au moins un point du trajet"; return; }
+  mroutes[tKey(t)]=manualDraft.slice(); saveMR(); setMode(null); $("zdraft-l").innerHTML=""; route=[]; renderAll(); fitRoute();
+}
+$("n-mr").addEventListener("click",()=>{ if (!findT(selectedId)) return; manualDraft=[]; setMode("manual"); drawDraft(); });
+$("n-mr-del").addEventListener("click",()=>{ const t=findT(selectedId); if (!t) return; delete mroutes[tKey(t)]; saveMR(); route=[]; renderAll(); });
 $("zc-close").addEventListener("click",()=>{ selectZone(null); clearHL(); });
 $("zc-cols").addEventListener("click",e=>{ const b=e.target.closest("[data-zc]"); if (b) setZoneColor(b.dataset.zc); });
 $("zc-cols").addEventListener("change",e=>{ if (e.target.id==="zc-col") setZoneColor(e.target.value); });
@@ -962,20 +1013,26 @@ $("zc-list").addEventListener("click",()=>{ const z=zonesList.find(q=>q.id===sel
 // clic sur une zone (sans avoir fait glisser le plan)
 vp.addEventListener("mousedown",e=>{ downPos={x:e.clientX,y:e.clientY}; },true);
 vp.addEventListener("touchstart",e=>{ if (e.touches.length===1) downPos={x:e.touches[0].clientX,y:e.touches[0].clientY}; },{capture:true,passive:true});
-$("zone-l").addEventListener("click",e=>{ if (mode) return; if (downPos && Math.hypot(e.clientX-downPos.x,e.clientY-downPos.y)>6) return;
+$("zone-l").addEventListener("click",e=>{ if (mode || Date.now()-lastPickTs<600) return; if (downPos && Math.hypot(e.clientX-downPos.x,e.clientY-downPos.y)>6) return;
   const g=e.target.closest("[data-zone-id]"); if (g) selectZone(+g.dataset.zoneId); });
 
 // Passages : affichage + boutons
 function drawPass() {
-  const k=K(); $("ps-n").textContent=passages.length;
+  const k=K(); $("ps-n").textContent=passages.length; $("bk-n").textContent=blocks.length;
   if (!$("ps-show").checked) { $("pass-l").innerHTML=""; return; }
   let h=passages.map(([a,b])=>`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#22d3ee" stroke-width="${4*k}" stroke-dasharray="${5*k},${4*k}" opacity=".9"/><circle cx="${a.x}" cy="${a.y}" r="${4*k}" fill="#22d3ee"/><circle cx="${b.x}" cy="${b.y}" r="${4*k}" fill="#22d3ee"/>`).join("");
   if (passStart) h+=`<circle cx="${passStart.x}" cy="${passStart.y}" r="${6*k}" fill="none" stroke="#22d3ee" stroke-width="${2.5*k}"/>`;
+  h+=blocks.map(([a,b])=>{ const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+    return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#f43f5e" stroke-width="${6*k}" stroke-linecap="round" opacity=".9"/>`
+      + `<g transform="translate(${mx} ${my}) scale(${k})"><circle r="9" fill="#f43f5e" stroke="#0b1120" stroke-width="2"/><path d="M-4,-4 L4,4 M4,-4 L-4,4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></g>`; }).join("");
+  if (blockStart) h+=`<circle cx="${blockStart.x}" cy="${blockStart.y}" r="${6*k}" fill="none" stroke="#f43f5e" stroke-width="${2.5*k}"/>`;
   $("pass-l").innerHTML=h;
 }
 $("ps-add").addEventListener("click",()=>{ passStart=null; setMode("pass"); });
 $("ps-clear").addEventListener("click",()=>{ passages=[]; try{localStorage.setItem(PASS_KEY,"[]");}catch(e){} applyPassages(); route=[]; renderAll(); drawPass(); });
 $("ps-show").addEventListener("change",drawPass);
+$("bk-add").addEventListener("click",()=>{ blockStart=null; setMode("block"); });
+$("bk-clear").addEventListener("click",()=>{ blocks=[]; saveBlocks(); applyPassages(); route=[]; renderAll(); drawPass(); });
 drawPass();
 
 // ===================== 7b. AFFICHAGE (lisibilité) =====================
@@ -1071,7 +1128,7 @@ $("ov-copy").addEventListener("click",async()=>{ const t=JSON.stringify({x:+ov.x
 applyOv();
 
 { const done=()=>{ const l=$("loading"); if (l) l.remove(); }; const im=new Image(); im.onload=done; im.onerror=()=>{ const l=$("loading"); if (l) l.textContent="Plan illisible dans ce document"; }; im.src=PKG.img.sobre; }
-window.__gpsState = () => ({points, zones:zonesList, passages, ov});
+window.__gpsState = () => ({points, zones:zonesList, passages, blocks, mroutes, ov});
 apply(); renderAll(); fitRoute();
 }
 </script>
